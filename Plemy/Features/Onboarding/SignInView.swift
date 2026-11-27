@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SignInView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 20) {
@@ -23,18 +22,18 @@ struct SignInView: View {
 
             Spacer()
 
-            if case .awaitingApproval(let url) = app.phase {
+            if case .awaitingApproval = app.phase {
                 VStack(spacing: 14) {
                     ProgressView()
                     Text("Approve Plemy on plex.tv to continue.")
                         .multilineTextAlignment(.center)
-                    Button("Open plex.tv Again") { openURL(url) }
+                    Button("Open plex.tv Again") { app.reopenSignInPage() }
                         .buttonStyle(.glass)
                     Button("Cancel", role: .cancel) { app.cancelSignIn() }
                 }
             } else {
                 Button {
-                    app.signIn(openURL: openURL)
+                    app.signIn()
                 } label: {
                     Text("Sign In with Plex")
                         .font(.headline)

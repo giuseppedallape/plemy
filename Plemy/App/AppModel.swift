@@ -27,6 +27,7 @@ final class AppModel {
     @ObservationIgnored private var accountToken: String?
     @ObservationIgnored private var servers: [PlexResource] = []
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private let webAuth = WebAuthSession()
 
     private enum Keys {
         static let accountToken = "plex.accountToken"
@@ -51,26 +52,35 @@ final class AppModel {
 
     // MARK: Sign-in
 
-    func signIn(openURL: OpenURLAction) {
+    func signIn() {
         signInTask?.cancel()
         signInTask = Task {
             do {
                 let pin = try await plexTV.createPin()
-                let url = plexTV.authURL(for: pin, forwardURL: URL(string: "plemy://auth"))
+                // No forwardUrl: plex.tv ignores custom schemes and lands on watch.plex.tv instead.
+                let url = plexTV.authURL(for: pin)
                 phase = .awaitingApproval(url)
-                openURL(url)
+                webAuth.start(url: url)
                 let token = try await plexTV.waitForToken(pin: pin)
+                webAuth.cancel()
                 keychain.set(token, for: Keys.accountToken)
                 accountToken = token
                 await loadServers()
             } catch {
+                webAuth.cancel()
                 guard !Task.isCancelled else { return }
                 phase = .failed(error.localizedDescription)
             }
         }
     }
 
+    /// Shows the plex.tv page again if the user closed the sheet before approving.
+    func reopenSignInPage() {
+        if case .awaitingApproval(let url) = phase { webAuth.start(url: url) }
+    }
+
     func cancelSignIn() {
+        webAuth.cancel()
         signInTask?.cancel()
         signInTask = nil
         phase = .signedOut
