@@ -87,8 +87,12 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
     }
 
     /// The best artwork path for any item (falls back to the album/artist art).
+    ///
+    /// Tracks prefer the album cover, so every track of an album shares one image
+    /// (one download, one cache entry, no flicker when skipping).
     public var artworkPath: String? {
-        thumb ?? composite ?? parentThumb ?? grandparentThumb
+        if kind == .track, let parentThumb { return parentThumb }
+        return thumb ?? composite ?? parentThumb ?? grandparentThumb
     }
 
     public var durationSeconds: TimeInterval? {

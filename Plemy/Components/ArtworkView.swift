@@ -10,20 +10,38 @@ struct ArtworkView: View {
     var cornerRadius: CGFloat = 8
     var isCircle = false
 
+    /// Last loaded image. Kept while a new URL loads, so switching tracks
+    /// swaps covers instead of flashing the placeholder.
+    @State private var image: PlatformImage?
+
     var body: some View {
+        let url = library.imageURL(path, points: size)
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                AsyncImage(url: library.imageURL(path, points: size), transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        placeholder
-                    }
+                if let shown = url.flatMap(ImageCache.shared.cached) ?? image {
+                    Image(platformImage: shown)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholder
                 }
             }
             .clipShape(shape)
             .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
+            .task(id: url) {
+                guard let url else {
+                    image = nil
+                    return
+                }
+                if let cached = ImageCache.shared.cached(url) {
+                    image = cached
+                    return
+                }
+                let loaded = await ImageCache.shared.image(for: url)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+            }
     }
 
     private var shape: AnyShape {

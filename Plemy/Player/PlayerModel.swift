@@ -105,20 +105,37 @@ final class PlayerModel {
         report(.paused)
     }
 
+    /// Moves to the already-buffered next item instead of rebuilding the queue,
+    /// so playback and the system Now Playing widgets switch without a gap.
     func next() {
         guard let currentIndex, currentIndex + 1 < queue.count else { return }
         report(.stopped)
-        load(index: currentIndex + 1)
+        if bufferedIndices.contains(currentIndex + 1) {
+            avPlayer.advanceToNextItem()
+            didMove(to: currentIndex + 1)
+        } else {
+            load(index: currentIndex + 1)
+        }
     }
 
     func previous() {
         guard let currentIndex else { return }
         if elapsed > 3 || currentIndex == 0 {
             seek(to: 0)
-        } else {
-            report(.stopped)
-            load(index: currentIndex - 1)
+            return
         }
+        report(.stopped)
+        // [current, next] → [current, previous, current′, next] → advance → [previous, current′, next]
+        guard let playing = avPlayer.currentItem, let previous = makeItem(at: currentIndex - 1) else {
+            load(index: currentIndex - 1)
+            return
+        }
+        avPlayer.insert(previous, after: playing)
+        if let again = makeItem(at: currentIndex) {
+            avPlayer.insert(again, after: previous)
+        }
+        avPlayer.advanceToNextItem()
+        didMove(to: currentIndex - 1)
     }
 
     func seek(to time: TimeInterval) {
@@ -131,6 +148,7 @@ final class PlayerModel {
         if current != nil { report(.stopped) }
         avPlayer.pause()
         avPlayer.removeAllItems()
+        itemIndices = [:]
         queue = []
         currentIndex = nil
         isPlaying = false
@@ -140,24 +158,50 @@ final class PlayerModel {
 
     // MARK: Queue loading
 
+    /// Which queue index each item in the player stands for.
+    @ObservationIgnored private var itemIndices: [ObjectIdentifier: Int] = [:]
+
+    private var bufferedIndices: Set<Int> {
+        Set(avPlayer.items().compactMap { itemIndices[ObjectIdentifier($0)] })
+    }
+
+    /// Starts a fresh queue at `index`. Only used for a new queue or as a fallback:
+    /// clearing the player briefly empties the system Now Playing widgets.
     private func load(index: Int) {
         guard queue.indices.contains(index) else { return }
+        avPlayer.removeAllItems()
+        itemIndices = [:]
+        if let item = makeItem(at: index) { avPlayer.insert(item, after: nil) }
+        if isPlaying { avPlayer.play() }
+        didMove(to: index)
+    }
+
+    private func didMove(to index: Int) {
         currentIndex = index
         elapsed = 0
-        avPlayer.removeAllItems()
-        for track in queue[index..<min(index + 2, queue.count)] {
-            if let item = makeItem(for: track) { avPlayer.insert(item, after: nil) }
-        }
-        if isPlaying { avPlayer.play() }
+        topUpBuffer()
         updateNowPlaying()
         loadArtwork()
         if isPlaying { report(.playing) }
     }
 
-    private func makeItem(for track: PlexMetadata) -> AVPlayerItem? {
+    /// Keeps the track after the current one loaded in the player, so it starts instantly.
+    private func topUpBuffer() {
+        let live = Set(avPlayer.items().map(ObjectIdentifier.init))
+        itemIndices = itemIndices.filter { live.contains($0.key) }
+        guard let currentIndex, currentIndex + 1 < queue.count,
+              !bufferedIndices.contains(currentIndex + 1),
+              let item = makeItem(at: currentIndex + 1) else { return }
+        avPlayer.insert(item, after: nil)
+    }
+
+    private func makeItem(at index: Int) -> AVPlayerItem? {
+        guard queue.indices.contains(index) else { return nil }
+        let track = queue[index]
         guard let url = server?.directStreamURL(for: track) else { return nil }
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
+        itemIndices[ObjectIdentifier(item)] = index
         #if os(iOS)
         item.nowPlayingInfo = Self.metadata(for: track, artwork: artworkCache[track.artworkPath ?? ""])
         if item.nowPlayingInfo?[MPMediaItemPropertyArtwork] == nil {
@@ -170,9 +214,10 @@ final class PlayerModel {
         return item
     }
 
-    private func itemDidFinish() {
-        guard let currentIndex else { return }
-        if let finished = current { report(.stopped, track: finished, position: duration) }
+    private func itemDidFinish(_ finished: ObjectIdentifier?) {
+        // Ignore items that aren't the one we consider current (e.g. replaced ones).
+        guard let currentIndex, let finished, itemIndices[finished] == currentIndex else { return }
+        if let track = current { report(.stopped, track: track, position: duration) }
 
         guard currentIndex + 1 < queue.count else {
             isPlaying = false
@@ -180,15 +225,8 @@ final class PlayerModel {
             updateNowPlaying()
             return
         }
-        // AVQueuePlayer already moved to the buffered next item; top up the one after.
-        self.currentIndex = currentIndex + 1
-        elapsed = 0
-        if currentIndex + 2 < queue.count, let item = makeItem(for: queue[currentIndex + 2]) {
-            avPlayer.insert(item, after: nil)
-        }
-        updateNowPlaying()
-        loadArtwork()
-        report(.playing)
+        // AVQueuePlayer moves on to the buffered next item by itself.
+        didMove(to: currentIndex + 1)
     }
 
     // MARK: Observation
@@ -200,8 +238,9 @@ final class PlayerModel {
         }
         endObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.itemDidFinish() }
+        ) { [weak self] note in
+            let finished = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated { self?.itemDidFinish(finished) }
         }
     }
 
