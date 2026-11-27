@@ -8,6 +8,7 @@ import PlexKit
 /// - **Queue**: the cover flies into a compact header and Up Next takes the space.
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
+    @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
 
     private enum Panel {
@@ -18,6 +19,7 @@ struct NowPlayingView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var nextTaps = 0
     @State private var previousTaps = 0
+    @State private var quality: AudioQuality?
     @Namespace private var namespace
 
     var body: some View {
@@ -32,9 +34,19 @@ struct NowPlayingView: View {
             }
             .frame(maxHeight: .infinity)
 
-            VStack(spacing: 22) {
-                PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) { player.seek(to: $0) }
+            VStack(spacing: 16) {
+                PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
+                    if let quality {
+                        AudioQualityBadge(quality: quality)
+                            .transition(.opacity)
+                    }
+                } onSeek: {
+                    player.seek(to: $0)
+                }
                 controls
+                #if os(iOS)
+                VolumeSlider()
+                #endif
                 bottomBar
             }
             .frame(maxWidth: 520)
@@ -46,6 +58,11 @@ struct NowPlayingView: View {
         .background { background }
         .environment(\.colorScheme, .dark)
         .offset(y: dragOffset)
+        .task(id: player.current?.ratingKey) {
+            guard let track = player.current else { return }
+            let loaded = await library.audioQuality(of: track)
+            withAnimation { quality = loaded }
+        }
     }
 
     // MARK: Layouts
@@ -65,15 +82,16 @@ struct NowPlayingView: View {
     }
 
     private var artworkLayout: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 16)
+        VStack(spacing: 20) {
+            // Takes all the room left, staying square: smaller phones get a smaller
+            // cover instead of squeezing the controls.
             ArtworkView(path: player.current?.artworkPath, size: 600, cornerRadius: 12)
                 .matchedGeometryEffect(id: "artwork", in: namespace)
                 .shadow(color: .black.opacity(player.isPlaying ? 0.4 : 0.2), radius: player.isPlaying ? 28 : 14, y: 14)
                 .scaleEffect(player.isPlaying ? 1 : 0.8)
                 .animation(.spring(duration: 0.55, bounce: 0.3), value: player.isPlaying)
-                .frame(maxWidth: 520)
-            Spacer(minLength: 16)
+                .frame(maxWidth: 520, maxHeight: .infinity)
+                .padding(.top, 12)
             HStack {
                 trackTitles(titleFont: .title3.bold(), subtitleFont: .title3)
                 Spacer()

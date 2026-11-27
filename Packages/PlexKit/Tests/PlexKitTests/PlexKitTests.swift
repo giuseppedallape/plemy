@@ -68,3 +68,101 @@ struct HTTPStatusTests {
         #expect(error != .http(status: 429))
     }
 }
+
+struct AudioQualityTests {
+
+    @Test func readsHiResFromStreams() throws {
+        let json = """
+        {"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"1","type":"track","title":"T",
+          "Genre":[{"tag":"Jazz"}],"originallyAvailableAt":"1959-08-17",
+          "Media":[{"audioCodec":"flac","Part":[{"key":"/p","Stream":[
+            {"streamType":2,"codec":"flac","channels":2,"bitDepth":24,"samplingRate":96000}]}]}]}]}}
+        """
+        let track = try #require(try JSONDecoder().decode(MediaContainerResponse.self, from: Data(json.utf8)).mediaContainer.metadata.first)
+        let quality = try #require(track.audioQuality)
+        #expect(quality.isLossless)
+        #expect(quality.isHiRes)
+        #expect(quality.sampleRate == 96000)
+        #expect(track.genres?.first?.tag == "Jazz")
+    }
+
+    @Test func cdQualityFlacIsLosslessNotHiRes() {
+        let quality = AudioQuality(codec: "FLAC", bitDepth: 16, sampleRate: 44100)
+        #expect(quality.isLossless)
+        #expect(!quality.isHiRes)
+        #expect(!AudioQuality(codec: "mp3", bitDepth: nil, sampleRate: 44100).isLossless)
+    }
+}
+
+/// Serves canned responses so connection probing can be tested without a network.
+final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    /// Host → (delay, status). Unknown hosts fail.
+    nonisolated(unsafe) static var routes: [String: (delay: TimeInterval, status: Int)] = [:]
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let host = request.url?.host, let route = Self.routes[host] else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + route.delay) { [self] in
+            let response = HTTPURLResponse(url: request.url!, statusCode: route.status, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data())
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+@Suite(.serialized)
+struct ConnectionResolveTests {
+
+    private func resource(_ connections: [PlexConnection]) throws -> PlexResource {
+        let list = connections.map {
+            #"{"protocol":"\#($0.scheme)","address":"\#($0.address)","port":\#($0.port),"uri":"\#($0.uri)","local":\#($0.local),"relay":\#($0.relay)}"#
+        }.joined(separator: ",")
+        let json = #"{"name":"S","clientIdentifier":"s","provides":"server","connections":[\#(list)]}"#
+        return try JSONDecoder().decode(PlexResource.self, from: Data(json.utf8))
+    }
+
+    private var session: URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        return URLSession(configuration: config)
+    }
+
+    private let info = PlexClientInfo(identifier: "t", product: "Plemy", version: "1", platform: "iOS",
+                                      platformVersion: "26", device: "iPhone", deviceName: "Test")
+
+    @Test func doesNotWaitForSlowLocalOnceRemoteAnswers() async throws {
+        StubURLProtocol.routes = [
+            "local.test": (delay: 4, status: 200),
+            "remote.test": (delay: 0.05, status: 200),
+        ]
+        let res = try resource([
+            PlexConnection(scheme: "https", address: "l", port: 1, uri: "https://local.test", local: true, relay: false),
+            PlexConnection(scheme: "https", address: "r", port: 1, uri: "https://remote.test", local: false, relay: false),
+        ])
+        let start = ContinuousClock.now
+        let picked = try await PlexConnectionResolver.resolve(res, client: info, session: session, timeout: 5)
+        #expect(picked.uri == "https://remote.test")
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
+    @Test func prefersLocalWhenItAnswersWithinGrace() async throws {
+        StubURLProtocol.routes = [
+            "local.test": (delay: 0.2, status: 200),
+            "remote.test": (delay: 0.05, status: 200),
+        ]
+        let res = try resource([
+            PlexConnection(scheme: "https", address: "l", port: 1, uri: "https://local.test", local: true, relay: false),
+            PlexConnection(scheme: "https", address: "r", port: 1, uri: "https://remote.test", local: false, relay: false),
+        ])
+        let picked = try await PlexConnectionResolver.resolve(res, client: info, session: session, timeout: 5)
+        #expect(picked.uri == "https://local.test")
+    }
+}

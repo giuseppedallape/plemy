@@ -6,6 +6,7 @@ struct HomeView: View {
 
     @State private var recentlyPlayed: [PlexMetadata] = []
     @State private var recentlyAdded: [PlexMetadata] = []
+    @State private var rediscover: [PlexMetadata] = []
     @State private var isLoading = true
     @State private var showsSettings = false
 
@@ -17,6 +18,9 @@ struct HomeView: View {
                 }
                 if !recentlyAdded.isEmpty {
                     AlbumShelf(title: "Recently Added", albums: recentlyAdded)
+                }
+                if !rediscover.isEmpty {
+                    AlbumShelf(title: "Rediscover", albums: rediscover)
                 }
             }
             .padding(.vertical)
@@ -42,7 +46,9 @@ struct HomeView: View {
         defer { isLoading = false }
         async let played = library.server.recentlyPlayedAlbums(in: library.section, limit: 20)
         async let added = library.server.recentlyAddedAlbums(in: library.section, limit: 30)
+        async let random = library.server.albums(in: library.section, sort: "random", limit: 20)
         recentlyPlayed = (try? await played) ?? recentlyPlayed
         recentlyAdded = (try? await added) ?? recentlyAdded
+        rediscover = (try? await random) ?? rediscover
     }
 }

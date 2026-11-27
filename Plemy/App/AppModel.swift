@@ -90,6 +90,7 @@ final class AppModel {
         signInTask?.cancel()
         keychain.set(nil, for: Keys.accountToken)
         UserDefaults.standard.removeObject(forKey: Keys.selectedServer)
+        QueueStore.clear()
         accountToken = nil
         user = nil
         servers = []

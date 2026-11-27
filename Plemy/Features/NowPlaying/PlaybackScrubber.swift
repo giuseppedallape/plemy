@@ -4,9 +4,11 @@ import SwiftUI
 ///
 /// Dragging is relative (touching never jumps): the position moves by how far the
 /// finger travels, so small corrections are easy. Seeks once on release.
-struct PlaybackScrubber: View {
+struct PlaybackScrubber<Center: View>: View {
     let elapsed: TimeInterval
     let duration: TimeInterval
+    /// Shown between the time labels (the audio quality badge).
+    @ViewBuilder var center: () -> Center
     let onSeek: (TimeInterval) -> Void
 
     /// Progress (0…1) while dragging; `nil` when idle.
@@ -42,14 +44,19 @@ struct PlaybackScrubber: View {
             .frame(height: 30)
             .padding(.horizontal, isDragging ? -6 : 0)
 
-            HStack {
-                Text(shownTime.minutesSeconds)
-                Spacer()
-                Text("-" + max(duration - shownTime, 0).minutesSeconds)
+            ZStack {
+                HStack {
+                    Text(shownTime.minutesSeconds)
+                    Spacer()
+                    Text("-" + max(duration - shownTime, 0).minutesSeconds)
+                }
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(isDragging ? .primary : .secondary)
+                .scaleEffect(isDragging ? 1.06 : 1, anchor: .top)
+
+                center()
+                    .opacity(isDragging ? 0 : 1)
             }
-            .font(.caption.monospacedDigit().weight(.medium))
-            .foregroundStyle(isDragging ? .primary : .secondary)
-            .scaleEffect(isDragging ? 1.06 : 1, anchor: .top)
         }
         .animation(.spring(duration: 0.3, bounce: 0.25), value: isDragging)
         .sensoryFeedback(.selection, trigger: isDragging) { _, dragging in dragging }
@@ -79,5 +86,11 @@ struct PlaybackScrubber: View {
                 dragProgress = nil
                 dragStart = nil
             }
+    }
+}
+
+extension PlaybackScrubber where Center == EmptyView {
+    init(elapsed: TimeInterval, duration: TimeInterval, onSeek: @escaping (TimeInterval) -> Void) {
+        self.init(elapsed: elapsed, duration: duration, center: { EmptyView() }, onSeek: onSeek)
     }
 }

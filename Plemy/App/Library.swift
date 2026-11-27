@@ -8,6 +8,8 @@ final class Library {
     let section: PlexLibrarySection
     let connection: PlexConnection
 
+    @ObservationIgnored var qualityCache: [String: AudioQuality] = [:]
+
     init(server: PlexServerClient, section: PlexLibrarySection, connection: PlexConnection) {
         self.server = server
         self.section = section

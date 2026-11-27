@@ -3,7 +3,7 @@ import PlexKit
 
 /// One slot in the play queue. The same track can sit in the queue twice,
 /// so slots are identified by their own `id`, never by the track.
-struct QueueEntry: Identifiable, Hashable, Sendable {
+nonisolated struct QueueEntry: Identifiable, Hashable, Sendable, Codable {
     let id: UUID
     let track: PlexMetadata
 
@@ -13,7 +13,7 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-enum RepeatMode: CaseIterable, Sendable {
+nonisolated enum RepeatMode: CaseIterable, Sendable, Codable {
     case off, all, one
 
     var next: RepeatMode {
@@ -58,5 +58,43 @@ struct QueueNotice: Identifiable, Equatable {
         case .playNext: "text.insert"
         case .addedToQueue: "text.append"
         }
+    }
+}
+
+/// What's needed to bring the queue back after a relaunch.
+nonisolated struct QueueSnapshot: Codable, Sendable {
+    let serverID: String
+    let entries: [QueueEntry]
+    let currentID: UUID
+    let position: TimeInterval
+    let repeatMode: RepeatMode
+    let isShuffled: Bool
+    let originalOrder: [QueueEntry]?
+}
+
+/// Persists the queue as JSON in Application Support. Reads and writes happen off the main thread.
+enum QueueStore {
+    nonisolated private static var url: URL {
+        URL.applicationSupportDirectory.appending(path: "queue.json")
+    }
+
+    @concurrent
+    nonisolated static func write(_ snapshot: QueueSnapshot) async {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+        } catch {
+            // Losing the saved queue is harmless; never interrupt playback for it.
+        }
+    }
+
+    @concurrent
+    nonisolated static func read() async -> QueueSnapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(QueueSnapshot.self, from: data)
+    }
+
+    nonisolated static func clear() {
+        try? FileManager.default.removeItem(at: url)
     }
 }

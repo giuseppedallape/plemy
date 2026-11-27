@@ -27,7 +27,10 @@ final class PlayerModel {
     private(set) var notice: QueueNotice?
 
     var repeatMode: RepeatMode = .off {
-        didSet { syncBuffer() }
+        didSet {
+            syncBuffer()
+            scheduleSave()
+        }
     }
 
     var currentIndex: Int? {
@@ -63,6 +66,7 @@ final class PlayerModel {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var lastTimelineReport = Date.distantPast
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var artworkTask: Task<Void, Never>?
     /// Keyed by Plex artwork path, so a whole album downloads its cover once.
     @ObservationIgnored var artworkCache: [String: MPMediaItemArtwork] = [:]
@@ -131,6 +135,7 @@ final class PlayerModel {
         isPlaying = false
         updateNowPlaying()
         report(.paused)
+        scheduleSave()
     }
 
     func next() {
@@ -155,6 +160,7 @@ final class PlayerModel {
         avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600))
         elapsed = time
         updateNowPlaying()
+        scheduleSave()
     }
 
     func stop() {
@@ -194,6 +200,7 @@ final class PlayerModel {
             originalOrder?.insert(contentsOf: entries, at: position + 1)
         }
         syncBuffer()
+        scheduleSave()
         notice = QueueNotice(kind: .playNext)
     }
 
@@ -207,6 +214,7 @@ final class PlayerModel {
         queue.append(contentsOf: entries)
         originalOrder?.append(contentsOf: entries)
         syncBuffer()
+        scheduleSave()
         notice = QueueNotice(kind: .addedToQueue)
     }
 
@@ -216,6 +224,7 @@ final class PlayerModel {
         let base = currentIndex + 1
         queue.move(fromOffsets: IndexSet(source.map { $0 + base }), toOffset: destination + base)
         syncBuffer()
+        scheduleSave()
     }
 
     /// Removes from Up Next. Offsets are relative to `upNext`.
@@ -225,6 +234,7 @@ final class PlayerModel {
         queue.removeAll { removed.contains($0.id) }
         originalOrder?.removeAll { removed.contains($0.id) }
         syncBuffer()
+        scheduleSave()
     }
 
     func clearUpNext() {
@@ -233,6 +243,7 @@ final class PlayerModel {
         queue.removeSubrange((currentIndex + 1)...)
         originalOrder?.removeAll { removed.contains($0.id) }
         syncBuffer()
+        scheduleSave()
     }
 
     /// Shuffles what's left to play; turning it off restores the original order.
@@ -257,6 +268,7 @@ final class PlayerModel {
         // The current entry stays current in either order.
         self.currentID = currentID
         syncBuffer()
+        scheduleSave()
     }
 
     func cycleRepeatMode() {
@@ -386,6 +398,54 @@ final class PlayerModel {
         updateNowPlaying()
         loadArtwork()
         if isPlaying { report(.playing) }
+        scheduleSave()
+    }
+
+    // MARK: Persistence
+
+    /// Brings back the last queue, paused at the saved position. Only if nothing is
+    /// playing yet and the queue belongs to this server.
+    func restoreQueue(for serverID: String) async {
+        guard currentID == nil, let snapshot = await QueueStore.read(),
+              snapshot.serverID == serverID, !snapshot.entries.isEmpty, currentID == nil else { return }
+        queue = snapshot.entries
+        originalOrder = snapshot.originalOrder
+        isShuffled = snapshot.isShuffled
+        repeatMode = snapshot.repeatMode
+        isPlaying = false
+        let start = snapshot.entries.contains { $0.id == snapshot.currentID } ? snapshot.currentID : snapshot.entries[0].id
+        startFresh(at: start)
+        if snapshot.position > 1 { seek(to: snapshot.position) }
+    }
+
+    /// Saves right away (e.g. when the app goes to the background).
+    func saveNow() {
+        saveTask?.cancel()
+        guard let snapshot = snapshot() else { return }
+        Task { await QueueStore.write(snapshot) }
+    }
+
+    /// Coalesces bursts of changes (dragging in the queue, skipping) into one write.
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let snapshot = snapshot() else { return }
+            await QueueStore.write(snapshot)
+        }
+    }
+
+    private func snapshot() -> QueueSnapshot? {
+        guard let server, let currentID, !queue.isEmpty else { return nil }
+        return QueueSnapshot(
+            serverID: server.machineIdentifier,
+            entries: queue,
+            currentID: currentID,
+            position: elapsed,
+            repeatMode: repeatMode,
+            isShuffled: isShuffled,
+            originalOrder: originalOrder
+        )
     }
 
     // MARK: Observation

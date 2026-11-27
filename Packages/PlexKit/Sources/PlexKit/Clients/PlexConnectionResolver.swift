@@ -24,32 +24,54 @@ public enum PlexConnectionResolver {
 
     /// Probes all connections in parallel and returns the most preferred one that answers.
     ///
-    /// Returns as soon as no better-ranked connection is still pending, so a reachable
-    /// local server is picked without waiting for remote probes to time out.
+    /// Returns as soon as no better-ranked connection is still pending. Once any connection
+    /// has answered, better-ranked ones get only `grace` more to reply: a local address that
+    /// is unreachable (common with plex.direct DNS rebinding protection) would otherwise
+    /// hold everything up until its full timeout.
     public static func resolve(
         _ resource: PlexResource,
         client: PlexClientInfo,
         session: URLSession = .shared,
-        timeout: TimeInterval = 5
+        timeout: TimeInterval = 5,
+        grace: Duration = .milliseconds(600)
     ) async throws -> PlexConnection {
         let candidates = ranked(resource.connections)
         guard !candidates.isEmpty else { throw PlexError.noReachableConnection }
         let headers = client.headers(token: resource.accessToken)
 
-        return try await withThrowingTaskGroup(of: (Int, Bool).self) { group in
+        enum Event: Sendable {
+            case probed(index: Int, reachable: Bool)
+            case graceOver
+        }
+
+        return try await withThrowingTaskGroup(of: Event.self) { group in
             for (index, connection) in candidates.enumerated() {
                 group.addTask {
-                    (index, await probe(connection, headers: headers, session: session, timeout: timeout))
+                    .probed(index: index, reachable: await probe(connection, headers: headers, session: session, timeout: timeout))
                 }
             }
             var pending = Set(candidates.indices)
             var best: Int?
-            for try await (index, reachable) in group {
-                pending.remove(index)
-                if reachable { best = min(best ?? index, index) }
-                if let best, pending.allSatisfy({ $0 > best }) {
+            var graceStarted = false
+            for try await event in group {
+                switch event {
+                case .probed(let index, let reachable):
+                    pending.remove(index)
+                    if reachable { best = min(best ?? index, index) }
+                case .graceOver:
+                    pending.removeAll()
+                }
+                guard let best else { continue }
+                if pending.allSatisfy({ $0 > best }) {
                     group.cancelAll()
                     return candidates[best]
+                }
+                if !graceStarted {
+                    graceStarted = true
+                    group.addTask {
+                        try await Task.sleep(for: grace)
+                        return .graceOver
+                    }
                 }
             }
             throw PlexError.noReachableConnection

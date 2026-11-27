@@ -62,7 +62,7 @@ struct AlbumShelf: View {
                             AlbumCard(album: album)
                                 .frame(width: 160)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressableCard)
                         .playbackContextMenu(for: album)
                     }
                 }
@@ -85,7 +85,7 @@ struct AlbumGrid: View {
                 NavigationLink(value: album) {
                     AlbumCard(album: album, showsArtist: showsArtist)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressableCard)
                 .playbackContextMenu(for: album)
             }
         }
@@ -176,4 +176,20 @@ extension TimeInterval {
     var minutesSeconds: String {
         Duration.seconds(max(self, 0)).formatted(.time(pattern: .minuteSecond))
     }
+}
+
+// MARK: Press feedback
+
+/// Cards shrink slightly while pressed, like Apple Music's tiles.
+struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableCardStyle {
+    static var pressableCard: PressableCardStyle { PressableCardStyle() }
 }

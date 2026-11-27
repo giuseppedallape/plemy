@@ -1,4 +1,5 @@
 import SwiftUI
+import PlexKit
 
 enum AppTab: Hashable {
     case home, library, search
@@ -11,6 +12,7 @@ struct MainTabView: View {
 
     @State private var selection: AppTab = .home
     @State private var showsNowPlaying = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selection) {
@@ -47,7 +49,14 @@ struct MainTabView: View {
         }
         #endif
         .overlay { noticeHUD }
-        .task { player.attach(to: library.server) }
+        .task {
+            player.attach(to: library.server)
+            await player.restoreQueue(for: library.server.machineIdentifier)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { player.saveNow() }
+        }
+        .onDisappear { player.stop() }
     }
 
     /// Brief confirmation after Play Next / Add to Queue, then fades away.

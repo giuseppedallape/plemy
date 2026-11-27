@@ -25,7 +25,7 @@ struct PlaylistsView: View {
                             }
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressableCard)
                         .playbackContextMenu(for: playlist)
                     }
                 }

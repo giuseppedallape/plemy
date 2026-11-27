@@ -50,6 +50,10 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
     public let childCount: Int?
     public let userRating: Double?
     public let smart: Bool?
+    public let studio: String?
+    /// Release date, "YYYY-MM-DD".
+    public let originallyAvailableAt: String?
+    public let genres: [PlexTag]?
     public let media: [PlexMedia]?
 
     enum CodingKeys: String, CodingKey {
@@ -59,6 +63,8 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
         case originalTitle, thumb, art, composite
         case index, year, duration, addedAt, lastViewedAt, viewCount
         case leafCount, childCount, userRating, smart
+        case studio, originallyAvailableAt
+        case genres = "Genre"
         case media = "Media"
     }
 
@@ -103,6 +109,44 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
     public var primaryPart: PlexPart? {
         media?.first?.parts.first
     }
+
+    /// Codec, bit depth and sample rate of a track. Bit depth and sample rate are only
+    /// present when the item was fetched on its own (`PlexServerClient.metadata(_:)`).
+    public var audioQuality: AudioQuality? {
+        guard let media = media?.first else { return nil }
+        let stream = media.parts.first?.streams.first { $0.streamType == 2 }
+        guard let codec = stream?.codec ?? media.audioCodec else { return nil }
+        return AudioQuality(codec: codec, bitDepth: stream?.bitDepth, sampleRate: stream?.samplingRate)
+    }
+}
+
+public struct PlexTag: Codable, Sendable, Hashable {
+    public let tag: String
+}
+
+/// How a track is encoded, for "Lossless" / "Hi-Res Lossless" badges.
+public struct AudioQuality: Sendable, Hashable {
+    public let codec: String
+    public let bitDepth: Int?
+    /// Hz, e.g. 96000.
+    public let sampleRate: Int?
+
+    public init(codec: String, bitDepth: Int?, sampleRate: Int?) {
+        self.codec = codec
+        self.bitDepth = bitDepth
+        self.sampleRate = sampleRate
+    }
+
+    private static let losslessCodecs: Set<String> = ["flac", "alac", "wav", "aiff", "pcm", "ape", "wavpack", "wv"]
+
+    public var isLossless: Bool {
+        Self.losslessCodecs.contains(codec.lowercased())
+    }
+
+    /// Lossless above CD quality (more than 16-bit or more than 48 kHz).
+    public var isHiRes: Bool {
+        isLossless && ((bitDepth ?? 16) > 16 || (sampleRate ?? 44_100) > 48_000)
+    }
 }
 
 public struct PlexMedia: Codable, Sendable, Hashable {
@@ -139,4 +183,31 @@ public struct PlexPart: Codable, Sendable, Hashable {
     public let file: String?
     public let size: Int64?
     public let container: String?
+    public let streams: [PlexStream]
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, duration, file, size, container
+        case streams = "Stream"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(Int.self, forKey: .id)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        duration = try c.decodeIfPresent(Int.self, forKey: .duration)
+        file = try c.decodeIfPresent(String.self, forKey: .file)
+        size = try c.decodeIfPresent(Int64.self, forKey: .size)
+        container = try c.decodeIfPresent(String.self, forKey: .container)
+        streams = try c.decodeIfPresent([PlexStream].self, forKey: .streams) ?? []
+    }
+}
+
+/// One stream inside a file. Audio streams have `streamType == 2`.
+public struct PlexStream: Codable, Sendable, Hashable {
+    public let streamType: Int?
+    public let codec: String?
+    public let channels: Int?
+    public let bitDepth: Int?
+    public let samplingRate: Int?
+    public let bitrate: Int?
 }

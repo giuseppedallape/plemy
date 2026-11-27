@@ -408,6 +408,16 @@
         }
       }
     },
+    "Hi-Res Lossless": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi-Res Lossless"
+          }
+        }
+      }
+    },
     "Home": {
       "localizations": {
         "it": {
@@ -434,6 +444,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locale"
+          }
+        }
+      }
+    },
+    "Lossless": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lossless"
           }
         }
       }
@@ -674,6 +694,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ascoltati di recente"
+          }
+        }
+      }
+    },
+    "Rediscover": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Da riscoprire"
           }
         }
       }

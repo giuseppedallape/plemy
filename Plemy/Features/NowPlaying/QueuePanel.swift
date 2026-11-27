@@ -46,31 +46,38 @@ struct QueuePanel: View {
     }
 
     private func header(isEmpty: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center) {
                 Text("Up Next")
-                    .font(.headline)
-                if !isEmpty {
+                    .font(.title3.bold())
+                Spacer()
+                HStack(spacing: 10) {
+                    QueueToggle(isOn: player.isShuffled, systemImage: "shuffle") {
+                        withAnimation(.snappy) { player.toggleShuffle() }
+                    }
+                    .accessibilityLabel(Text("Shuffle"))
+                    .accessibilityValue(player.isShuffled ? Text("On") : Text("Off"))
+
+                    QueueToggle(isOn: player.repeatMode != .off, systemImage: player.repeatMode.systemImage) {
+                        player.cycleRepeatMode()
+                    }
+                    .accessibilityLabel(Text(player.repeatMode.label))
+                }
+            }
+            if !isEmpty {
+                HStack {
+                    let upNext = player.upNext
+                    let minutes = Int(upNext.compactMap(\.track.durationSeconds).reduce(0, +) / 60)
+                    Text("\(upNext.count) songs, \(minutes) minutes")
+                    Spacer()
                     Button("Clear") {
                         withAnimation { player.clearUpNext() }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
                     .buttonStyle(.plain)
+                    .fontWeight(.semibold)
                 }
-            }
-            Spacer()
-            HStack(spacing: 10) {
-                QueueToggle(isOn: player.isShuffled, systemImage: "shuffle") {
-                    withAnimation(.snappy) { player.toggleShuffle() }
-                }
-                .accessibilityLabel(Text("Shuffle"))
-                .accessibilityValue(player.isShuffled ? Text("On") : Text("Off"))
-
-                QueueToggle(isOn: player.repeatMode != .off, systemImage: player.repeatMode.systemImage) {
-                    player.cycleRepeatMode()
-                }
-                .accessibilityLabel(Text(player.repeatMode.label))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             }
         }
     }
