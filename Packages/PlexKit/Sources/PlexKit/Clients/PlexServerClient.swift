@@ -161,6 +161,56 @@ public struct PlexServerClient: Sendable {
         return try? url(key, query: [URLQueryItem(name: "X-Plex-Token", value: token)])
     }
 
+    /// Audio converted by the server's universal transcoder to `bitrate` kbps.
+    public func transcodedStreamURL(
+        for track: PlexMetadata,
+        bitrate: Int,
+        protocol transcodeProtocol: TranscodeProtocol,
+        sessionID: String = UUID().uuidString
+    ) -> URL? {
+        let fileExtension = transcodeProtocol == .hls ? "m3u8" : "mp3"
+        // Plex has no built-in music profile for unknown clients: declare what we accept.
+        let target = transcodeProtocol == .hls
+            ? "add-transcode-target(type=musicProfile&context=streaming&protocol=hls&container=mpegts&audioCodec=aac)"
+            : "add-transcode-target(type=musicProfile&context=streaming&protocol=http&container=mp3&audioCodec=mp3)"
+        return try? url("/music/:/transcode/universal/start.\(fileExtension)", query: [
+            URLQueryItem(name: "path", value: "/library/metadata/\(track.ratingKey)"),
+            URLQueryItem(name: "mediaIndex", value: "0"),
+            URLQueryItem(name: "partIndex", value: "0"),
+            URLQueryItem(name: "protocol", value: transcodeProtocol.rawValue),
+            URLQueryItem(name: "directPlay", value: "0"),
+            URLQueryItem(name: "directStream", value: "0"),
+            URLQueryItem(name: "musicBitrate", value: String(bitrate)),
+            URLQueryItem(name: "maxAudioBitrate", value: String(bitrate)),
+            URLQueryItem(name: "session", value: sessionID),
+            URLQueryItem(name: "X-Plex-Session-Identifier", value: sessionID),
+            URLQueryItem(name: "X-Plex-Client-Identifier", value: client.identifier),
+            URLQueryItem(name: "X-Plex-Product", value: client.product),
+            URLQueryItem(name: "X-Plex-Platform", value: client.platform),
+            URLQueryItem(name: "X-Plex-Device", value: client.device),
+            URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: target),
+            URLQueryItem(name: "X-Plex-Token", value: token),
+        ])
+    }
+
+    /// Plex only starts serving a transcode once a `decision` request was made for its
+    /// session: call this before handing a transcoded URL to a downloader.
+    public func prepareTranscode(_ startURL: URL) async {
+        guard var components = URLComponents(url: startURL, resolvingAgainstBaseURL: false) else { return }
+        components.path = components.path.replacingOccurrences(
+            of: #"/start\.\w+$"#, with: "/decision", options: .regularExpression)
+        guard let url = components.url, url != startURL else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        _ = try? await http.session.data(for: request)
+    }
+
+    /// The URL to play or download `track` at `quality`.
+    public func streamURL(for track: PlexMetadata, quality: PlaybackQuality, protocol transcodeProtocol: TranscodeProtocol = .hls) -> URL? {
+        guard let bitrate = quality.bitrate else { return directStreamURL(for: track) }
+        return transcodedStreamURL(for: track, bitrate: bitrate, protocol: transcodeProtocol)
+    }
+
     // MARK: Playback reporting
 
     public enum PlaybackState: String, Sendable {

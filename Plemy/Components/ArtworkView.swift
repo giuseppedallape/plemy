@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Square artwork from the Plex photo transcoder, with a placeholder.
 struct ArtworkView: View {
-    @Environment(Library.self) private var library
+    /// Optional: offline mode has no server, and covers come from downloads instead.
+    @Environment(Library.self) private var library: Library?
 
     let path: String?
     /// Approximate on-screen size in points; picks the image resolution.
@@ -15,7 +16,7 @@ struct ArtworkView: View {
     @State private var image: PlatformImage?
 
     var body: some View {
-        let url = library.imageURL(path, points: size)
+        let url = library?.imageURL(path, points: size)
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
@@ -29,16 +30,19 @@ struct ArtworkView: View {
             }
             .clipShape(shape)
             .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
-            .task(id: url) {
-                guard let url else {
-                    image = nil
-                    return
-                }
-                if let cached = ImageCache.shared.cached(url) {
+            .task(id: url?.absoluteString ?? path) {
+                if let url, let cached = ImageCache.shared.cached(url) {
                     image = cached
                     return
                 }
-                let loaded = await ImageCache.shared.image(for: url)
+                var loaded: PlatformImage?
+                if let url {
+                    loaded = await ImageCache.shared.image(for: url)
+                }
+                // Offline, or the server didn't answer: the cover saved with a download.
+                if loaded == nil, let file = DownloadFiles.existingArtworkFile(for: path) {
+                    loaded = await ImageCache.shared.image(contentsOf: file)
+                }
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) { image = loaded }
             }

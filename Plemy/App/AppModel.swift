@@ -12,6 +12,8 @@ final class AppModel {
         case connecting(serverName: String?)
         case ready(Library)
         case failed(String)
+        /// The server can't be reached but there is downloaded music to play.
+        case offline
     }
 
     private(set) var phase: Phase = .launching
@@ -121,7 +123,7 @@ final class AppModel {
         } catch PlexError.unauthorized {
             signOut()
         } catch {
-            phase = .failed(error.localizedDescription)
+            failOrGoOffline(error)
         }
     }
 
@@ -142,7 +144,25 @@ final class AppModel {
             UserDefaults.standard.set(resource.clientIdentifier, forKey: Keys.selectedServer)
             phase = .ready(Library(server: server, section: section, connection: connection))
         } catch {
+            failOrGoOffline(error)
+        }
+    }
+
+    // MARK: Offline
+
+    /// No network or server: with downloads, open them instead of an error screen.
+    private func failOrGoOffline(_ error: any Error) {
+        if Self.isConnectivityError(error), DownloadFiles.hasCompletedDownloads {
+            phase = .offline
+        } else {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    private static func isConnectivityError(_ error: any Error) -> Bool {
+        if case PlexError.noReachableConnection = error { return true }
+        guard let urlError = error as? URLError else { return false }
+        return [.notConnectedToInternet, .timedOut, .cannotFindHost, .cannotConnectToHost,
+                .networkConnectionLost, .dnsLookupFailed, .dataNotAllowed].contains(urlError.code)
     }
 }

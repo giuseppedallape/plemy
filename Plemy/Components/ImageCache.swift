@@ -49,6 +49,14 @@ final class ImageCache {
         return image
     }
 
+    /// A local image file (covers saved with downloads), cached like remote ones.
+    func image(contentsOf file: URL) async -> PlatformImage? {
+        if let cached = cached(file) { return cached }
+        guard let data = try? Data(contentsOf: file), let image = await Self.decode(data) else { return nil }
+        cache.setObject(image, forKey: file as NSURL)
+        return image
+    }
+
     /// Decodes off the main thread so scrolling stays smooth.
     @concurrent
     nonisolated private static func decode(_ data: Data) async -> PlatformImage? {

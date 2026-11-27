@@ -168,6 +168,16 @@
         }
       }
     },
+    "A lossless album can take more than 1 GB. Changing the quality applies to new downloads.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un album lossless può superare 1 GB. La qualità scelta vale per i nuovi download."
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "it": {
@@ -288,6 +298,16 @@
         }
       }
     },
+    "Cellular": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rete cellulare"
+          }
+        }
+      }
+    },
     "Change Server": {
       "localizations": {
         "it": {
@@ -388,12 +408,92 @@
         }
       }
     },
+    "Data Saver · 128 kbps": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risparmio dati · 128 kbps"
+          }
+        }
+      }
+    },
     "Disc %lld": {
       "localizations": {
         "it": {
           "stringUnit": {
             "state": "translated",
             "value": "Disco %lld"
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica"
+          }
+        }
+      }
+    },
+    "Download albums and playlists to listen without a connection.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica album e playlist per ascoltarli senza connessione."
+          }
+        }
+      }
+    },
+    "Download over Cellular": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica con rete cellulare"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scaricati"
+          }
+        }
+      }
+    },
+    "Downloaded music will only play when you're connected to your server.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La musica scaricata sarà riproducibile solo quando sei connesso al server."
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download in corso"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
           }
         }
       }
@@ -414,6 +514,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hi-Res Lossless"
+          }
+        }
+      }
+    },
+    "High · 320 kbps": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alta · 320 kbps"
           }
         }
       }
@@ -488,6 +598,16 @@
         }
       }
     },
+    "No Downloads": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun download"
+          }
+        }
+      }
+    },
     "No Playlists": {
       "localizations": {
         "it": {
@@ -504,6 +624,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nessun server trovato"
+          }
+        }
+      }
+    },
+    "Normal · 192 kbps": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normale · 192 kbps"
           }
         }
       }
@@ -548,6 +678,16 @@
         }
       }
     },
+    "Offline: showing downloaded music": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline: musica scaricata"
+          }
+        }
+      }
+    },
     "On": {
       "localizations": {
         "it": {
@@ -574,6 +714,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riapri plex.tv"
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originale"
+          }
+        }
+      }
+    },
+    "Original plays your files untouched, lossless when they are. Lower qualities are converted by your Plex server and use less data.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originale riproduce i file così come sono, lossless se lo sono. Le qualità inferiori vengono convertite dal server Plex e consumano meno dati."
           }
         }
       }
@@ -678,6 +838,16 @@
         }
       }
     },
+    "Quality": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità"
+          }
+        }
+      }
+    },
     "Recently Added": {
       "localizations": {
         "it": {
@@ -724,6 +894,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remota"
+          }
+        }
+      }
+    },
+    "Remove All Downloads": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi tutti i download"
+          }
+        }
+      }
+    },
+    "Remove Download": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi download"
           }
         }
       }
@@ -878,6 +1068,36 @@
         }
       }
     },
+    "Storage Used": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio utilizzato"
+          }
+        }
+      }
+    },
+    "Streaming Quality": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità dello streaming"
+          }
+        }
+      }
+    },
+    "The music stays in your Plex library and can be downloaded again.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La musica resta nella tua libreria Plex e potrai scaricarla di nuovo."
+          }
+        }
+      }
+    },
     "The queue will repeat": {
       "localizations": {
         "it": {
@@ -974,6 +1194,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benvenuto in Plemy"
+          }
+        }
+      }
+    },
+    "Wi-Fi": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi"
           }
         }
       }

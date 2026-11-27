@@ -17,8 +17,9 @@ extension Library {
 /// Play / Shuffle / Play Next / Add to Queue for any track, album, artist or playlist.
 /// Used in context menus and "…" menus.
 struct PlaybackMenu: View {
-    @Environment(Library.self) private var library
+    @Environment(Library.self) private var library: Library?
     @Environment(PlayerModel.self) private var player
+    @Environment(DownloadManager.self) private var downloads
 
     let item: PlexMetadata
 
@@ -38,13 +39,31 @@ struct PlaybackMenu: View {
         Button("Add to Queue", systemImage: "text.append") {
             perform { player.addToQueue($0) }
         }
+        Divider()
+        if downloads.state(of: item) == nil || item.kind != .track {
+            Button("Download", systemImage: "arrow.down.circle") {
+                perform { downloads.download($0) }
+            }
+            .disabled(library == nil)
+        }
+        if downloads.hasDownloads(for: item) {
+            Button("Remove Download", systemImage: "trash", role: .destructive) {
+                perform { downloads.remove($0) }
+            }
+        }
     }
 
     private func perform(_ action: @escaping ([PlexMetadata]) -> Void) {
         let library = library
         let item = item
         Task {
-            guard let tracks = try? await library.tracks(for: item), !tracks.isEmpty else { return }
+            let tracks: [PlexMetadata]
+            if let library {
+                tracks = (try? await library.tracks(for: item)) ?? []
+            } else {
+                tracks = item.kind == .track ? [item] : []
+            }
+            guard !tracks.isEmpty else { return }
             action(tracks)
         }
     }

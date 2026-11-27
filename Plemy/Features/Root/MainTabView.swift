@@ -9,10 +9,12 @@ enum AppTab: Hashable {
 struct MainTabView: View {
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(AppSettings.self) private var settings
+    @Environment(NetworkMonitor.self) private var network
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selection: AppTab = .home
-    @State private var showsNowPlaying = false
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selection) {
@@ -27,36 +29,60 @@ struct MainTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        #if os(iOS)
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory {
-            MiniPlayerView { showsNowPlaying = true }
-        }
-        .fullScreenCover(isPresented: $showsNowPlaying) {
-            NowPlayingView()
-        }
-        #else
-        .safeAreaInset(edge: .bottom) {
-            MiniPlayerView { showsNowPlaying = true }
-                .frame(height: 56)
-                .glassEffect(.regular, in: .capsule)
-                .frame(maxWidth: 560)
-                .padding(.bottom, 12)
-        }
-        .sheet(isPresented: $showsNowPlaying) {
-            NowPlayingView()
-                .frame(minWidth: 460, minHeight: 680)
-        }
-        #endif
-        .overlay { noticeHUD }
+        .playerChrome()
         .task {
+            downloads.attach(to: library.server)
             player.attach(to: library.server)
+            player.urlResolver = { [downloads, settings, network, server = library.server] track in
+                // Downloaded beats streaming; otherwise the quality for the current network.
+                if let local = downloads.localFile(for: track) { return local }
+                let quality = network.isExpensive ? settings.cellularQuality : settings.wifiQuality
+                return server.streamURL(for: track, quality: quality).map { ($0, quality) }
+            }
             await player.restoreQueue(for: library.server.machineIdentifier)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { player.saveNow() }
         }
         .onDisappear { player.stop() }
+    }
+}
+
+extension View {
+    /// Mini player, Now Playing and queue confirmations around a tab shell.
+    func playerChrome() -> some View {
+        modifier(PlayerChrome())
+    }
+}
+
+private struct PlayerChrome: ViewModifier {
+    @Environment(PlayerModel.self) private var player
+    @State private var showsNowPlaying = false
+
+    func body(content: Content) -> some View {
+        content
+            #if os(iOS)
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabViewBottomAccessory {
+                MiniPlayerView { showsNowPlaying = true }
+            }
+            .fullScreenCover(isPresented: $showsNowPlaying) {
+                NowPlayingView()
+            }
+            #else
+            .safeAreaInset(edge: .bottom) {
+                MiniPlayerView { showsNowPlaying = true }
+                    .frame(height: 56)
+                    .glassEffect(.regular, in: .capsule)
+                    .frame(maxWidth: 560)
+                    .padding(.bottom, 12)
+            }
+            .sheet(isPresented: $showsNowPlaying) {
+                NowPlayingView()
+                    .frame(minWidth: 460, minHeight: 680)
+            }
+            #endif
+            .overlay { noticeHUD }
     }
 
     /// Brief confirmation after Play Next / Add to Queue, then fades away.

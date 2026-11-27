@@ -29,6 +29,22 @@ struct AudioQualityBadge: View {
     }
 }
 
+/// Same capsule for a stream converted by the server ("192 kbps").
+struct StreamQualityBadge: View {
+    let quality: PlaybackQuality
+
+    var body: some View {
+        if let bitrate = quality.bitrate {
+            Text("\(bitrate) kbps")
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.7), lineWidth: 1))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 extension AudioQuality {
     /// "24 bit · 96 kHz" (locale-aware decimal: "44,1 kHz" in Italian).
     var detailText: String? {

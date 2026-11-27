@@ -51,6 +51,11 @@ struct AlbumDetailView: View {
                     .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    DownloadToolbarButton(tracks: page.tracks)
+                }
+            }
         }
         .playbackToolbarMenu(for: album)
         .navigationDestination(item: $artistToShow) { ArtistDetailView(artist: $0) }

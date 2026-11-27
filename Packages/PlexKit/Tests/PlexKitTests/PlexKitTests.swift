@@ -166,3 +166,38 @@ struct ConnectionResolveTests {
         #expect(picked.uri == "https://local.test")
     }
 }
+
+struct StreamURLTests {
+
+    private let server = PlexServerClient(
+        name: "S", machineIdentifier: "m", baseURL: URL(string: "https://srv.test:32400")!, token: "tok",
+        client: PlexClientInfo(identifier: "c", product: "Plemy", version: "1", platform: "iOS",
+                               platformVersion: "26", device: "iPhone", deviceName: "T")
+    )
+
+    private func track() throws -> PlexMetadata {
+        let json = #"{"ratingKey":"42","type":"track","title":"T","Media":[{"Part":[{"key":"/library/parts/9/1/file.flac"}]}]}"#
+        return try JSONDecoder().decode(PlexMetadata.self, from: Data(json.utf8))
+    }
+
+    @Test func originalIsTheFileItself() throws {
+        let url = try #require(server.streamURL(for: track(), quality: .original))
+        #expect(url.path() == "/library/parts/9/1/file.flac")
+    }
+
+    @Test func transcodedCarriesBitrateAndProtocol() throws {
+        let url = try #require(server.streamURL(for: track(), quality: .normal, protocol: .http))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        #expect(url.path().hasSuffix("/transcode/universal/start.mp3"))
+        #expect(value("path") == "/library/metadata/42")
+        #expect(value("musicBitrate") == "192")
+        #expect(value("protocol") == "http")
+        #expect(value("X-Plex-Token") == "tok")
+    }
+
+    @Test func estimatesTranscodedSize() {
+        #expect(PlaybackQuality.high.estimatedBytes(duration: 100) == 4_000_000)
+        #expect(PlaybackQuality.original.estimatedBytes(duration: 100) == nil)
+    }
+}

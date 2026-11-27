@@ -70,8 +70,15 @@ extension PlayerModel {
     func artwork(for track: PlexMetadata) async -> MPMediaItemArtwork? {
         guard let path = track.artworkPath else { return nil }
         if let cached = artworkCache[path] { return cached }
-        guard let url = server?.imageURL(for: path, size: 1000),
-              let image = await ImageCache.shared.image(for: url) else { return nil }
+        var image: PlatformImage?
+        if let url = server?.imageURL(for: path, size: 1000) {
+            image = await ImageCache.shared.image(for: url)
+        }
+        // Offline: the cover saved with the download.
+        if image == nil, let file = DownloadFiles.existingArtworkFile(for: path) {
+            image = await ImageCache.shared.image(contentsOf: file)
+        }
+        guard let image else { return nil }
         let artwork = Self.makeArtwork(from: image)
         if artworkCache.count > 50 { artworkCache.removeAll() }
         artworkCache[path] = artwork

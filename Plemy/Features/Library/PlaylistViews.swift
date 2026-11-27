@@ -78,6 +78,11 @@ struct PlaylistDetailView: View {
                 }
             }
             .listStyle(.plain)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    DownloadToolbarButton(tracks: tracks)
+                }
+            }
         }
         .playbackToolbarMenu(for: playlist)
         #if os(iOS)

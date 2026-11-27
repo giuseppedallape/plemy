@@ -28,6 +28,8 @@ struct RootView: View {
                 MainTabView()
                     .environment(library)
                     .id(library.server.machineIdentifier)
+            case .offline:
+                OfflineRootView()
             case .failed(let message):
                 ContentUnavailableView {
                     Label("Something Went Wrong", systemImage: "exclamationmark.triangle")
@@ -52,6 +54,7 @@ struct RootView: View {
         case .connecting: 4
         case .ready: 5
         case .failed: 6
+        case .offline: 7
         }
     }
 }

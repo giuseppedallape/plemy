@@ -2,7 +2,7 @@ import SwiftUI
 import PlexKit
 
 enum LibraryDestination: Hashable {
-    case playlists, artists, albums, songs
+    case playlists, artists, albums, songs, downloaded
 }
 
 struct LibraryView: View {
@@ -17,6 +17,7 @@ struct LibraryView: View {
                     row("Artists", systemImage: "music.microphone", destination: .artists)
                     row("Albums", systemImage: "square.stack", destination: .albums)
                     row("Songs", systemImage: "music.note", destination: .songs)
+                    row("Downloaded", systemImage: "arrow.down.circle", destination: .downloaded)
                 }
                 .padding(.bottom, 28)
 
@@ -37,6 +38,7 @@ struct LibraryView: View {
             case .artists: ArtistsView()
             case .albums: AlbumsView()
             case .songs: SongsView()
+            case .downloaded: DownloadedView()
             }
         }
         .plexDestinations()

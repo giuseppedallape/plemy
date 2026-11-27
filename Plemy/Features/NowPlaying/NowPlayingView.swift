@@ -8,7 +8,7 @@ import PlexKit
 /// - **Queue**: the cover flies into a compact header and Up Next takes the space.
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
-    @Environment(Library.self) private var library
+    @Environment(Library.self) private var library: Library?
     @Environment(\.dismiss) private var dismiss
 
     private enum Panel {
@@ -36,7 +36,10 @@ struct NowPlayingView: View {
 
             VStack(spacing: 16) {
                 PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
-                    if let quality {
+                    if let delivered = player.currentDeliveredQuality, delivered != .original {
+                        StreamQualityBadge(quality: delivered)
+                            .transition(.opacity)
+                    } else if let quality {
                         AudioQualityBadge(quality: quality)
                             .transition(.opacity)
                     }
@@ -60,7 +63,7 @@ struct NowPlayingView: View {
         .offset(y: dragOffset)
         .task(id: player.current?.ratingKey) {
             guard let track = player.current else { return }
-            let loaded = await library.audioQuality(of: track)
+            let loaded = if let library { await library.audioQuality(of: track) } else { track.audioQuality }
             withAnimation { quality = loaded }
         }
     }

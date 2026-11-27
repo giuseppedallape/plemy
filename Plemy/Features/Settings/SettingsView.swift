@@ -3,9 +3,14 @@ import PlexKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.dismiss) private var dismiss
 
+    @State private var confirmsRemoveAll = false
+
     var body: some View {
+        @Bindable var settings = settings
         Form {
             Section("Account") {
                 LabeledContent("Signed In As", value: app.user?.displayName ?? "—")
@@ -21,6 +26,48 @@ struct SettingsView: View {
                         app.chooseAnotherServer()
                     }
                 }
+            }
+
+            Section {
+                Picker(selection: $settings.wifiQuality) {
+                    qualityOptions
+                } label: {
+                    Label("Wi-Fi", systemImage: "wifi")
+                }
+                Picker(selection: $settings.cellularQuality) {
+                    qualityOptions
+                } label: {
+                    Label("Cellular", systemImage: "antenna.radiowaves.left.and.right")
+                }
+            } header: {
+                Text("Streaming Quality")
+            } footer: {
+                Text("Original plays your files untouched, lossless when they are. Lower qualities are converted by your Plex server and use less data.")
+            }
+
+            Section {
+                Picker(selection: $settings.downloadQuality) {
+                    qualityOptions
+                } label: {
+                    Label("Quality", systemImage: "arrow.down.circle")
+                }
+                Toggle(isOn: $settings.downloadOverCellular) {
+                    Label("Download over Cellular", systemImage: "antenna.radiowaves.left.and.right")
+                }
+                LabeledContent {
+                    Text(downloads.totalBytes, format: .byteCount(style: .file))
+                } label: {
+                    Label("Storage Used", systemImage: "internaldrive")
+                }
+                if !downloads.completed.isEmpty || !downloads.pending.isEmpty {
+                    Button("Remove All Downloads", role: .destructive) {
+                        confirmsRemoveAll = true
+                    }
+                }
+            } header: {
+                Text("Downloads")
+            } footer: {
+                Text("A lossless album can take more than 1 GB. Changing the quality applies to new downloads.")
             }
 
             Section {
@@ -42,6 +89,17 @@ struct SettingsView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(role: .close) { dismiss() }
             }
+        }
+        .confirmationDialog("Remove All Downloads", isPresented: $confirmsRemoveAll, titleVisibility: .visible) {
+            Button("Remove All Downloads", role: .destructive) { downloads.removeAll() }
+        } message: {
+            Text("Downloaded music will only play when you're connected to your server.")
+        }
+    }
+
+    private var qualityOptions: some View {
+        ForEach(PlaybackQuality.allCases) { quality in
+            Text(quality.title).tag(quality)
         }
     }
 

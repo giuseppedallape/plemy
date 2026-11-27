@@ -57,6 +57,18 @@ final class PlayerModel {
     // MARK: Internals
 
     @ObservationIgnored var server: PlexServerClient?
+    /// Picks how to play a track: the downloaded file, or a stream at the quality the
+    /// settings ask for on the current network. Set by the app shell.
+    @ObservationIgnored var urlResolver: ((PlexMetadata) -> (url: URL, quality: PlaybackQuality)?)?
+
+    /// The quality each queue entry is actually delivered at (for the Now Playing badge).
+    private(set) var deliveredQuality: [UUID: PlaybackQuality] = [:]
+
+    var currentDeliveredQuality: PlaybackQuality? {
+        currentID.flatMap { deliveredQuality[$0] }
+    }
+
+    @ObservationIgnored private let transcodeLoader = PlexTranscodeLoader()
     /// Which queue entry each item in the player stands for.
     @ObservationIgnored private var itemEntries: [ObjectIdentifier: UUID] = [:]
     /// Items that finished playing but may still be listed by the player for a moment.
@@ -366,8 +378,13 @@ final class PlayerModel {
     }
 
     private func makeItem(for entry: QueueEntry) -> AVPlayerItem? {
-        guard let url = server?.directStreamURL(for: entry.track) else { return nil }
-        let item = AVPlayerItem(url: url)
+        let resolved = urlResolver?(entry.track)
+            ?? server?.directStreamURL(for: entry.track).map { (url: $0, quality: PlaybackQuality.original) }
+        guard let (url, quality) = resolved else { return nil }
+        deliveredQuality[entry.id] = quality
+        let item = PlexTranscodeLoader.handles(url)
+            ? AVPlayerItem(asset: transcodeLoader.asset(for: url))
+            : AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
         itemEntries[ObjectIdentifier(item)] = entry.id
         attachNowPlayingMetadata(to: item, track: entry.track)

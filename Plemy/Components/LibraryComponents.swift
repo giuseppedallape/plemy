@@ -138,6 +138,8 @@ struct TrackRow: View {
 
             Spacer(minLength: 8)
 
+            DownloadIndicator(track: track)
+
             if let seconds = track.durationSeconds {
                 Text(seconds.minutesSeconds)
                     .font(.subheadline.monospacedDigit())
