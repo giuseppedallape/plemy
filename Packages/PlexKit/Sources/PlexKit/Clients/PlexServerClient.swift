@@ -112,6 +112,18 @@ public struct PlexServerClient: Sendable {
         try await container("/library/metadata/\(ratingKey)/allLeaves").metadata
     }
 
+    /// Several items in one request (Plex accepts comma-separated rating keys).
+    public func metadata(ratingKeys: [String]) async throws -> [PlexMetadata] {
+        guard !ratingKeys.isEmpty else { return [] }
+        var items: [PlexMetadata] = []
+        // Keep URLs short: batches of 50.
+        for start in stride(from: 0, to: ratingKeys.count, by: 50) {
+            let batch = ratingKeys[start..<min(start + 50, ratingKeys.count)]
+            items += try await container("/library/metadata/\(batch.joined(separator: ","))").metadata
+        }
+        return items
+    }
+
     public func metadata(_ ratingKey: String) async throws -> PlexMetadata? {
         try await container("/library/metadata/\(ratingKey)").metadata.first
     }

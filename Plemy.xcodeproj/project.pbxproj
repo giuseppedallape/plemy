@@ -8,10 +8,37 @@
 
 /* Begin PBXBuildFile section */
 		A1000000000000000000B001 /* PlexKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D001 /* PlexKit */; };
+		A1000000000000000000B002 /* PlexKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D003 /* PlexKit */; };
+		A1000000000000000000B003 /* Plemy Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F002 /* Plemy Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000006001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1000000000000000000A001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000001002;
+			remoteInfo = "Plemy Watch App";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1000000000000000000E007 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A1000000000000000000B003 /* Plemy Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A1000000000000000000F001 /* Plemy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Plemy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000F002 /* Plemy Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Plemy Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -25,6 +52,11 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		A1000000000000000000C003 /* PlemyWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PlemyWatch;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,6 +68,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1000000000000000000E005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000B002 /* PlexKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -44,6 +84,7 @@
 			children = (
 				A1000000000000000000C001 /* Plemy */,
 				A1000000000000000000C002 /* Config */,
+				A1000000000000000000C003 /* PlemyWatch */,
 				A1000000000000000000A003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -52,6 +93,7 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000F001 /* Plemy.app */,
+				A1000000000000000000F002 /* Plemy Watch App.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -66,10 +108,12 @@
 				A1000000000000000000E001 /* Sources */,
 				A1000000000000000000E002 /* Frameworks */,
 				A1000000000000000000E003 /* Resources */,
+				A1000000000000000000E007 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A10000000000000000005001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A1000000000000000000C001 /* Plemy */,
@@ -80,6 +124,29 @@
 			);
 			productName = Plemy;
 			productReference = A1000000000000000000F001 /* Plemy.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000001002 /* Plemy Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000002003 /* Build configuration list for PBXNativeTarget "Plemy Watch App" */;
+			buildPhases = (
+				A1000000000000000000E004 /* Sources */,
+				A1000000000000000000E005 /* Frameworks */,
+				A1000000000000000000E006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1000000000000000000C003 /* PlemyWatch */,
+			);
+			name = "Plemy Watch App";
+			packageProductDependencies = (
+				A1000000000000000000D003 /* PlexKit */,
+			);
+			productName = "Plemy Watch App";
+			productReference = A1000000000000000000F002 /* Plemy Watch App.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -93,6 +160,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					A10000000000000000001001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					A10000000000000000001002 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -116,12 +186,20 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000001001 /* Plemy */,
+				A10000000000000000001002 /* Plemy Watch App */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A1000000000000000000E003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000E006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -138,7 +216,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1000000000000000000E004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000005001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = A10000000000000000001002 /* Plemy Watch App */;
+			targetProxy = A10000000000000000006001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A10000000000000000003001 /* Debug */ = {
@@ -357,6 +451,74 @@
 			};
 			name = Release;
 		};
+		A10000000000000000004003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Plemy;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = dev.plemy.Plemy;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.plemy.Plemy.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000004004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Plemy;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = dev.plemy.Plemy;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.plemy.Plemy.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -378,6 +540,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A10000000000000000002003 /* Build configuration list for PBXNativeTarget "Plemy Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000004003 /* Debug */,
+				A10000000000000000004004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -389,6 +560,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		A1000000000000000000D001 /* PlexKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlexKit;
+		};
+		A1000000000000000000D003 /* PlexKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PlexKit;
 		};

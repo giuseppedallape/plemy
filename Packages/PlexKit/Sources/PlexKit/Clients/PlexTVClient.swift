@@ -15,10 +15,12 @@ public struct PlexTVClient: Sendable {
 
     // MARK: Sign-in
 
-    /// Creates a PIN. Show the user `authURL(for:)`, then poll with `waitForToken(pin:)`.
-    public func createPin() async throws -> PlexPin {
+    /// Creates a PIN, then poll with `waitForToken(pin:)`.
+    /// - Parameter strong: `true` for the browser flow (`authURL(for:)`); `false` for a short
+    ///   4-character code the user types at plex.tv/link (TVs, Apple Watch).
+    public func createPin(strong: Bool = true) async throws -> PlexPin {
         var components = URLComponents(url: Self.api.appending(path: "pins"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "strong", value: "true")]
+        components.queryItems = [URLQueryItem(name: "strong", value: strong ? "true" : "false")]
         let request = HTTPClient.request(components.url!, method: "POST", headers: client.headers())
         return try await http.decode(PlexPin.self, from: request)
     }

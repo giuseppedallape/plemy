@@ -1,37 +1,40 @@
 import Foundation
+import Observation
 import OSLog
-import PlexKit
 
-/// Downloads tracks for offline listening.
+/// Downloads tracks for offline listening. Shared by the iPhone, iPad, Mac and Watch apps.
 ///
 /// Uses a background `URLSession`, so downloads continue while the app is suspended or
 /// closed. Each task's `taskDescription` is the track's rating key; the index on disk
 /// remembers what was requested, so unfinished downloads are resumed on the next launch.
+@MainActor
 @Observable
-final class DownloadManager {
-    static let sessionIdentifier = "dev.plemy.downloads"
+public final class PlexDownloadManager {
+    public let sessionIdentifier: String
 
-    enum State: Equatable {
+    public enum State: Equatable, Sendable {
         case downloading(Double)
         case downloaded
     }
 
     /// One album's worth of downloaded tracks, for the Downloaded screen.
-    struct Album: Identifiable {
-        let id: String
-        let title: String
-        let artist: String?
-        let artworkPath: String?
-        let tracks: [PlexMetadata]
+    public struct Album: Identifiable, Sendable {
+        public let id: String
+        public let title: String
+        public let artist: String?
+        public let artworkPath: String?
+        public let tracks: [PlexMetadata]
     }
 
-    private(set) var completed: [String: DownloadRecord] = [:]
-    private(set) var pending: [String: DownloadRecord] = [:]
-    private(set) var progress: [String: Double] = [:]
-    private(set) var failedCount = 0
+    public private(set) var completed: [String: DownloadRecord] = [:]
+    public private(set) var pending: [String: DownloadRecord] = [:]
+    public private(set) var progress: [String: Double] = [:]
+    public private(set) var failedCount = 0
 
-    @ObservationIgnored private(set) var server: PlexServerClient?
-    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored public private(set) var server: PlexServerClient?
+    /// Read at the moment each download is requested.
+    @ObservationIgnored private let quality: @MainActor () -> PlaybackQuality
+    @ObservationIgnored private let allowsCellular: @MainActor () -> Bool
     @ObservationIgnored private var session: URLSession!
     @ObservationIgnored private let log = Logger(subsystem: "dev.plemy", category: "downloads")
 
@@ -42,8 +45,18 @@ final class DownloadManager {
     /// Few at a time: each transcoded download is a live transcode on the server.
     private let maxConcurrent = 3
 
-    init(settings: AppSettings) {
-        self.settings = settings
+    /// - Parameters:
+    ///   - sessionIdentifier: background URLSession identifier, unique per app target.
+    ///   - quality: quality for new downloads.
+    ///   - allowsCellular: whether downloads may use cellular data.
+    public init(
+        sessionIdentifier: String,
+        quality: @escaping @MainActor () -> PlaybackQuality,
+        allowsCellular: @escaping @MainActor () -> Bool = { false }
+    ) {
+        self.sessionIdentifier = sessionIdentifier
+        self.quality = quality
+        self.allowsCellular = allowsCellular
         DownloadFiles.prepareFolders()
         let index = DownloadFiles.loadIndex()
         completed = index.completed
@@ -52,7 +65,7 @@ final class DownloadManager {
         let delegate = DownloadSessionDelegate { @Sendable [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
-        let configuration = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+        let configuration = URLSessionConfiguration.background(withIdentifier: sessionIdentifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
         configuration.httpMaximumConnectionsPerHost = 3
@@ -61,7 +74,7 @@ final class DownloadManager {
 
     /// Gives the manager a server to download from and restarts downloads lost when the
     /// app was force-quit (the system drops their tasks).
-    func attach(to server: PlexServerClient) {
+    public func attach(to server: PlexServerClient) {
         self.server = server
         Task {
             let running = Set(await session.allTasks.compactMap(\.taskDescription))
@@ -76,18 +89,18 @@ final class DownloadManager {
 
     // MARK: Queries
 
-    var totalBytes: Int64 {
+    public var totalBytes: Int64 {
         completed.values.reduce(0) { $0 + $1.bytes }
     }
 
-    func state(of track: PlexMetadata) -> State? {
+    public func state(of track: PlexMetadata) -> State? {
         if completed[track.ratingKey] != nil { return .downloaded }
         if pending[track.ratingKey] != nil { return .downloading(progress[track.ratingKey] ?? 0) }
         return nil
     }
 
     /// For an album or playlist: downloaded when every track is, downloading while any is.
-    func state(of tracks: [PlexMetadata]) -> State? {
+    public func state(of tracks: [PlexMetadata]) -> State? {
         guard !tracks.isEmpty else { return nil }
         let keys = tracks.map(\.ratingKey)
         if keys.allSatisfy({ completed[$0] != nil }) { return .downloaded }
@@ -99,7 +112,7 @@ final class DownloadManager {
     }
 
     /// Whether anything belonging to `item` (track, album, artist) is downloaded or downloading.
-    func hasDownloads(for item: PlexMetadata) -> Bool {
+    public func hasDownloads(for item: PlexMetadata) -> Bool {
         let records = Array(completed.values) + Array(pending.values)
         switch item.kind {
         case .track: return records.contains { $0.track.ratingKey == item.ratingKey }
@@ -110,19 +123,19 @@ final class DownloadManager {
     }
 
     /// The downloaded file and the quality it was saved at.
-    func localFile(for track: PlexMetadata) -> (url: URL, quality: PlaybackQuality)? {
+    public func localFile(for track: PlexMetadata) -> (url: URL, quality: PlaybackQuality)? {
         guard let record = completed[track.ratingKey], let url = localURL(for: track) else { return nil }
         return (url, record.quality)
     }
 
-    func localURL(for track: PlexMetadata) -> URL? {
+    public func localURL(for track: PlexMetadata) -> URL? {
         guard let name = completed[track.ratingKey]?.fileName else { return nil }
         let url = DownloadFiles.root.appending(path: name)
         return FileManager.default.fileExists(atPath: url.path()) ? url : nil
     }
 
     /// Downloaded tracks grouped by album, sorted by artist then title.
-    var albums: [Album] {
+    public var albums: [Album] {
         Dictionary(grouping: completed.values.map(\.track)) { $0.parentRatingKey ?? $0.ratingKey }
             .map { key, tracks in
                 let sorted = tracks.sorted {
@@ -142,9 +155,9 @@ final class DownloadManager {
 
     // MARK: Actions
 
-    func download(_ tracks: [PlexMetadata]) {
+    public func download(_ tracks: [PlexMetadata]) {
         guard let server else { return }
-        let quality = settings.downloadQuality
+        let quality = quality()
         var added: [PlexMetadata] = []
         for track in tracks where completed[track.ratingKey] == nil && pending[track.ratingKey] == nil {
             let record = DownloadRecord(track: track, serverID: server.machineIdentifier, quality: quality,
@@ -160,7 +173,7 @@ final class DownloadManager {
         saveArtwork(for: added)
     }
 
-    func remove(_ tracks: [PlexMetadata]) {
+    public func remove(_ tracks: [PlexMetadata]) {
         let keys = Set(tracks.map(\.ratingKey))
         cancelTasks(for: keys)
         waiting.removeAll { keys.contains($0) }
@@ -175,7 +188,7 @@ final class DownloadManager {
         saveIndex()
     }
 
-    func removeAll() {
+    public func removeAll() {
         cancelTasks(for: nil)
         waiting = []
         active = []
@@ -213,7 +226,7 @@ final class DownloadManager {
         // Removed while the decision request was in flight.
         guard pending[key] != nil, active.contains(key) else { return }
         var request = URLRequest(url: url)
-        request.allowsCellularAccess = settings.downloadOverCellular
+        request.allowsCellularAccess = allowsCellular()
         let task = session.downloadTask(with: request)
         task.taskDescription = record.track.ratingKey
         if let size = expectedBytes(for: record) {
@@ -300,7 +313,7 @@ final class DownloadManager {
 }
 
 /// Receives background session callbacks on URLSession's queue and forwards them.
-nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
+final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
     enum Event: Sendable {
         case progress(key: String, written: Int64, expected: Int64)
         case finished(key: String, file: URL, bytes: Int64)

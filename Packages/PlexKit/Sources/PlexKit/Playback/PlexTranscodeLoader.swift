@@ -1,6 +1,16 @@
 import AVFoundation
 import Foundation
 
+extension PlexServerClient {
+    /// Whether `url` is a transcoder URL (needs `prepareTranscode(_:)` before use).
+    public static func isTranscode(_ url: URL) -> Bool {
+        url.path().contains("/transcode/universal/start")
+    }
+}
+
+// AVAssetResourceLoader doesn't exist on watchOS: the Watch player calls
+// `prepareTranscode(_:)` itself before creating each item.
+#if !os(watchOS)
 /// Makes Plex HLS transcodes playable by `AVPlayer`.
 ///
 /// Plex only starts an HLS transcode after a `decision` request for the same session,
@@ -92,3 +102,4 @@ public final class PlexTranscodeLoader: NSObject, AVAssetResourceLoaderDelegate,
         return Data(absolute.utf8)
     }
 }
+#endif

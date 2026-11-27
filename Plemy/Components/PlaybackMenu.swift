@@ -20,6 +20,7 @@ struct PlaybackMenu: View {
     @Environment(Library.self) private var library: Library?
     @Environment(PlayerModel.self) private var player
     @Environment(DownloadManager.self) private var downloads
+    @Environment(WatchLink.self) private var watchLink
 
     let item: PlexMetadata
 
@@ -49,6 +50,21 @@ struct PlaybackMenu: View {
         if downloads.hasDownloads(for: item) {
             Button("Remove Download", systemImage: "trash", role: .destructive) {
                 perform { downloads.remove($0) }
+            }
+        }
+        if watchLink.isAvailable {
+            Divider()
+            Button("Download to Apple Watch", systemImage: "applewatch") {
+                perform { tracks in
+                    watchLink.download(tracks.map(\.ratingKey))
+                    player.showNotice(.sentToWatch)
+                }
+            }
+            .disabled(library == nil)
+            if watchLink.hasDownloads(for: item) {
+                Button("Remove from Apple Watch", systemImage: "applewatch.slash", role: .destructive) {
+                    perform { watchLink.remove($0.map(\.ratingKey)) }
+                }
             }
         }
     }

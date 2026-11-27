@@ -28,6 +28,16 @@
         }
       }
     },
+    "%lld kbps": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kbps"
+          }
+        }
+      }
+    },
     "%lld songs": {
       "localizations": {
         "en": {
@@ -248,6 +258,16 @@
         }
       }
     },
+    "Apple Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch"
+          }
+        }
+      }
+    },
     "Approve Plemy on plex.tv to continue.": {
       "localizations": {
         "it": {
@@ -454,6 +474,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scarica con rete cellulare"
+          }
+        }
+      }
+    },
+    "Download quality is set in Plemy on the Watch (320 kbps by default).": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La qualità dei download si imposta in Plemy sul Watch (320 kbps di default)."
+          }
+        }
+      }
+    },
+    "Download to Apple Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica su Apple Watch"
           }
         }
       }
@@ -918,6 +958,16 @@
         }
       }
     },
+    "Remove from Apple Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi da Apple Watch"
+          }
+        }
+      }
+    },
     "Repeat": {
       "localizations": {
         "it": {
@@ -984,6 +1034,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cerca nella libreria"
+          }
+        }
+      }
+    },
+    "Sent to Apple Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inviato ad Apple Watch"
           }
         }
       }
@@ -1068,12 +1128,32 @@
         }
       }
     },
+    "Songs on Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brani sul Watch"
+          }
+        }
+      }
+    },
     "Storage Used": {
       "localizations": {
         "it": {
           "stringUnit": {
             "state": "translated",
             "value": "Spazio utilizzato"
+          }
+        }
+      }
+    },
+    "Storage on Watch": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio sul Watch"
           }
         }
       }

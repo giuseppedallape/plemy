@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(DownloadManager.self) private var downloads
+    @Environment(WatchLink.self) private var watchLink
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmsRemoveAll = false
@@ -68,6 +69,22 @@ struct SettingsView: View {
                 Text("Downloads")
             } footer: {
                 Text("A lossless album can take more than 1 GB. Changing the quality applies to new downloads.")
+            }
+
+            if watchLink.isAvailable {
+                Section {
+                    LabeledContent("Songs on Watch", value: "\(watchLink.downloaded.count)")
+                    if !watchLink.pending.isEmpty {
+                        LabeledContent("Downloading", value: "\(watchLink.pending.count)")
+                    }
+                    LabeledContent("Storage on Watch") {
+                        Text(watchLink.bytes, format: .byteCount(style: .file))
+                    }
+                } header: {
+                    Text("Apple Watch")
+                } footer: {
+                    Text("Download quality is set in Plemy on the Watch (320 kbps by default).")
+                }
             }
 
             Section {

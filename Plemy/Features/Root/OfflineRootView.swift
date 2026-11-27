@@ -1,4 +1,5 @@
 import SwiftUI
+import PlexKit
 
 /// Shown when the server can't be reached but music is downloaded:
 /// the Downloaded screen with the full player, and a way to try again.

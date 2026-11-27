@@ -1,26 +1,25 @@
 import Foundation
-import PlexKit
 
 /// A downloaded (or downloading) track and where its file lives.
-nonisolated struct DownloadRecord: Codable, Sendable {
-    let track: PlexMetadata
-    let serverID: String
-    let quality: PlaybackQuality
-    var fileName: String?
-    var bytes: Int64
-    let addedAt: Date
+public struct DownloadRecord: Codable, Sendable {
+    public let track: PlexMetadata
+    public let serverID: String
+    public let quality: PlaybackQuality
+    public var fileName: String?
+    public var bytes: Int64
+    public let addedAt: Date
 }
 
 /// Everything known about downloads, saved as one JSON file.
-nonisolated struct DownloadIndex: Codable, Sendable {
+struct DownloadIndex: Codable, Sendable {
     var completed: [String: DownloadRecord] = [:]
     var pending: [String: DownloadRecord] = [:]
 }
 
 /// On-disk layout: `Application Support/Downloads/` with the audio files, `index.json`
 /// and `Artwork/`. Excluded from iCloud backups (it can all be downloaded again).
-nonisolated enum DownloadFiles {
-    static var root: URL {
+public enum DownloadFiles {
+    public static var root: URL {
         URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
     }
 
@@ -48,17 +47,17 @@ nonisolated enum DownloadFiles {
     }
 
     /// Cheap check used at launch to decide whether offline mode makes sense.
-    static var hasCompletedDownloads: Bool {
+    public static var hasCompletedDownloads: Bool {
         !loadIndex().completed.isEmpty
     }
 
     /// Where the cover for a Plex artwork path is kept.
-    static func artworkFile(for path: String) -> URL {
+    public static func artworkFile(for path: String) -> URL {
         let name = path.replacingOccurrences(of: "/", with: "_")
         return artworkFolder.appending(path: name + ".jpg")
     }
 
-    static func existingArtworkFile(for path: String?) -> URL? {
+    public static func existingArtworkFile(for path: String?) -> URL? {
         guard let path else { return nil }
         let file = artworkFile(for: path)
         return FileManager.default.fileExists(atPath: file.path()) ? file : nil

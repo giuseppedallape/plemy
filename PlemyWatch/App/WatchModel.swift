@@ -1,0 +1,256 @@
+import SwiftUI
+import PlexKit
+import WatchKit
+
+/// Everything the Watch app knows: account, server, settings, downloads and player.
+///
+/// The account comes from the iPhone over WatchConnectivity; when the iPhone app isn't
+/// around, the user can link the Watch with a 4-character code at plex.tv/link.
+@Observable
+final class WatchModel {
+    enum Phase: Equatable {
+        case launching
+        case needsAccount
+        case linking(code: String)
+        case connecting
+        case ready
+        /// Server unreachable, downloaded music still playable.
+        case offline
+        case failed(String)
+    }
+
+    private(set) var phase: Phase = .launching
+    private(set) var server: PlexServerClient?
+    private(set) var section: PlexLibrarySection?
+
+    let settings: WatchSettings
+    let downloads: PlexDownloadManager
+    let player: WatchPlayer
+
+    @ObservationIgnored let bridge = WatchBridge()
+    @ObservationIgnored let clientInfo = PlexClientInfo.watch()
+    @ObservationIgnored private lazy var plexTV = PlexTVClient(client: clientInfo)
+    @ObservationIgnored private let keychain = KeychainStore(service: "dev.plemy.Plemy.watch")
+    @ObservationIgnored private var linkTask: Task<Void, Never>?
+    @ObservationIgnored private var statusTask: Task<Void, Never>?
+
+    private enum Keys {
+        static let token = "plex.accountToken"
+        static let serverID = "plex.selectedServer"
+        static let queuedDownloads = "watch.queuedDownloads"
+        static let queuedRemovals = "watch.queuedRemovals"
+    }
+
+    init() {
+        let settings = WatchSettings()
+        self.settings = settings
+        downloads = PlexDownloadManager(
+            sessionIdentifier: "dev.plemy.watch.downloads",
+            quality: { settings.downloadQuality }
+        )
+        player = WatchPlayer()
+
+        player.urlResolver = { [downloads, settings, weak self] track in
+            if let local = downloads.localURL(for: track) { return local }
+            return self?.server?.streamURL(for: track, quality: settings.streamingQuality)
+        }
+        bridge.onCredentials = { [weak self] token, serverID in self?.receive(token: token, serverID: serverID) }
+        bridge.onDownloadRequest = { [weak self] keys in self?.requestDownloads(keys) }
+        bridge.onRemoveRequest = { [weak self] keys in self?.requestRemovals(keys) }
+        trackDownloadsForStatus()
+    }
+
+    // MARK: Lifecycle
+
+    func start() async {
+        guard phase == .launching else { return }
+        bridge.activate()
+        if let token = keychain.string(for: Keys.token) {
+            await connect(token: token)
+        } else {
+            phase = DownloadFiles.hasCompletedDownloads ? .offline : .needsAccount
+        }
+    }
+
+    func retry() async {
+        if let token = keychain.string(for: Keys.token) {
+            await connect(token: token)
+        } else {
+            phase = .needsAccount
+        }
+    }
+
+    // MARK: Account
+
+    /// From the iPhone. An empty token means the iPhone signed out.
+    private func receive(token: String?, serverID: String?) {
+        if let serverID, !serverID.isEmpty {
+            UserDefaults.standard.set(serverID, forKey: Keys.serverID)
+        }
+        guard let token, !token.isEmpty else {
+            if keychain.string(for: Keys.token) != nil { signOut() }
+            return
+        }
+        let changed = token != keychain.string(for: Keys.token)
+        guard changed || phase != .ready else { return }
+        keychain.set(token, for: Keys.token)
+        linkTask?.cancel()
+        Task { await connect(token: token) }
+    }
+
+    /// Fallback without the iPhone: a short code to enter at plex.tv/link.
+    func startLinking() {
+        linkTask?.cancel()
+        linkTask = Task {
+            do {
+                let pin = try await plexTV.createPin(strong: false)
+                phase = .linking(code: pin.code)
+                let token = try await plexTV.waitForToken(pin: pin)
+                keychain.set(token, for: Keys.token)
+                await connect(token: token)
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelLinking() {
+        linkTask?.cancel()
+        phase = .needsAccount
+    }
+
+    func signOut() {
+        linkTask?.cancel()
+        player.stop()
+        keychain.set(nil, for: Keys.token)
+        server = nil
+        section = nil
+        phase = .needsAccount
+    }
+
+    // MARK: Server
+
+    private func connect(token: String) async {
+        phase = .connecting
+        do {
+            let servers = try await plexTV.servers(token: token)
+            let savedID = UserDefaults.standard.string(forKey: Keys.serverID)
+            guard let resource = servers.first(where: { $0.clientIdentifier == savedID }) ?? servers.first else {
+                phase = .failed(String(localized: "This Plex account has no servers you can access."))
+                return
+            }
+            let connection = try await PlexConnectionResolver.resolve(resource, client: clientInfo)
+            let server = try PlexServerClient(resource: resource, connection: connection, accountToken: token, client: clientInfo)
+            guard let section = try await server.musicSections().first else {
+                phase = .failed(String(localized: "\(resource.name) has no music library."))
+                return
+            }
+            self.server = server
+            self.section = section
+            downloads.attach(to: server)
+            player.server = server
+            phase = .ready
+            processQueuedRequests()
+        } catch PlexError.unauthorized {
+            signOut()
+        } catch {
+            phase = DownloadFiles.hasCompletedDownloads ? .offline : .failed(error.localizedDescription)
+        }
+    }
+
+    // MARK: Downloads requested from the iPhone
+
+    private func requestDownloads(_ keys: [String]) {
+        guard let server else {
+            queue(keys, under: Keys.queuedDownloads)
+            return
+        }
+        Task {
+            guard let tracks = try? await server.metadata(ratingKeys: keys) else {
+                queue(keys, under: Keys.queuedDownloads)
+                return
+            }
+            downloads.download(tracks)
+        }
+    }
+
+    private func requestRemovals(_ keys: [String]) {
+        let tracks = keys.compactMap { downloads.completed[$0]?.track ?? downloads.pending[$0]?.track }
+        downloads.remove(tracks)
+    }
+
+    private func queue(_ keys: [String], under key: String) {
+        let existing = UserDefaults.standard.stringArray(forKey: key) ?? []
+        UserDefaults.standard.set(existing + keys, forKey: key)
+    }
+
+    private func processQueuedRequests() {
+        let defaults = UserDefaults.standard
+        if let keys = defaults.stringArray(forKey: Keys.queuedDownloads), !keys.isEmpty {
+            defaults.removeObject(forKey: Keys.queuedDownloads)
+            requestDownloads(keys)
+        }
+        if let keys = defaults.stringArray(forKey: Keys.queuedRemovals), !keys.isEmpty {
+            defaults.removeObject(forKey: Keys.queuedRemovals)
+            requestRemovals(keys)
+        }
+    }
+
+    // MARK: Status for the iPhone
+
+    /// Tells the iPhone what's on the Watch whenever downloads change (coalesced).
+    private func trackDownloadsForStatus() {
+        withObservationTracking {
+            _ = downloads.completed.count
+            _ = downloads.pending.count
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.scheduleStatus()
+                self?.trackDownloadsForStatus()
+            }
+        }
+    }
+
+    private func scheduleStatus() {
+        statusTask?.cancel()
+        statusTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            sendStatus()
+        }
+    }
+
+    func sendStatus() {
+        let completed = downloads.completed
+        bridge.sendStatus(
+            downloaded: Array(completed.keys),
+            albums: Array(Set(completed.values.compactMap(\.track.parentRatingKey))),
+            pending: Array(downloads.pending.keys),
+            bytes: downloads.totalBytes
+        )
+    }
+}
+
+extension PlexClientInfo {
+    /// This Watch, as Plex should see it (its own device, separate from the iPhone).
+    static func watch(defaults: UserDefaults = .standard) -> PlexClientInfo {
+        let key = "plex.clientIdentifier"
+        let identifier = defaults.string(forKey: key) ?? {
+            let new = UUID().uuidString
+            defaults.set(new, forKey: key)
+            return new
+        }()
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return PlexClientInfo(
+            identifier: identifier,
+            product: "Plemy",
+            version: version,
+            platform: "watchOS",
+            platformVersion: "\(os.majorVersion).\(os.minorVersion)",
+            device: "Apple Watch",
+            deviceName: WKInterfaceDevice.current().name
+        )
+    }
+}

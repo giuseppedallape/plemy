@@ -287,6 +287,11 @@ final class PlayerModel {
         repeatMode = repeatMode.next
     }
 
+    /// Confirmation HUD for actions that aren't queue edits (e.g. sent to the Watch).
+    func showNotice(_ kind: QueueNotice.Kind) {
+        notice = QueueNotice(kind: kind)
+    }
+
     func dismissNotice(_ id: UUID) {
         if notice?.id == id { notice = nil }
     }

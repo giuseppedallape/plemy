@@ -1,4 +1,5 @@
 import SwiftUI
+import PlexKit
 
 /// Square artwork from the Plex photo transcoder, with a placeholder.
 struct ArtworkView: View {

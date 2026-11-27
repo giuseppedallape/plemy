@@ -29,6 +29,8 @@ final class AppModel {
     @ObservationIgnored private var accountToken: String?
     @ObservationIgnored private var servers: [PlexResource] = []
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    /// Receives the account whenever it's ready or gone, for the Apple Watch.
+    @ObservationIgnored var watchLink: WatchLink?
     @ObservationIgnored private let webAuth = WebAuthSession()
 
     private enum Keys {
@@ -93,6 +95,7 @@ final class AppModel {
         keychain.set(nil, for: Keys.accountToken)
         UserDefaults.standard.removeObject(forKey: Keys.selectedServer)
         QueueStore.clear()
+        watchLink?.sendCredentials(token: nil, serverID: nil)
         accountToken = nil
         user = nil
         servers = []
@@ -143,6 +146,7 @@ final class AppModel {
             }
             UserDefaults.standard.set(resource.clientIdentifier, forKey: Keys.selectedServer)
             phase = .ready(Library(server: server, section: section, connection: connection))
+            watchLink?.sendCredentials(token: token, serverID: resource.clientIdentifier)
         } catch {
             failOrGoOffline(error)
         }

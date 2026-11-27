@@ -40,7 +40,7 @@ nonisolated enum RepeatMode: CaseIterable, Sendable, Codable {
 /// A short confirmation shown after a queue action ("Playing Next", "Added to Queue").
 struct QueueNotice: Identifiable, Equatable {
     enum Kind {
-        case playNext, addedToQueue
+        case playNext, addedToQueue, sentToWatch
     }
 
     let id = UUID()
@@ -50,6 +50,7 @@ struct QueueNotice: Identifiable, Equatable {
         switch kind {
         case .playNext: "Playing Next"
         case .addedToQueue: "Added to Queue"
+        case .sentToWatch: "Sent to Apple Watch"
         }
     }
 
@@ -57,6 +58,7 @@ struct QueueNotice: Identifiable, Equatable {
         switch kind {
         case .playNext: "text.insert"
         case .addedToQueue: "text.append"
+        case .sentToWatch: "applewatch"
         }
     }
 }
