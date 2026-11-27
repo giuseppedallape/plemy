@@ -12,6 +12,12 @@ import AppKit
 /// Only the current and the next track are loaded into the player, so the next
 /// one is buffered ahead (near-gapless) without loading the whole queue.
 /// True gapless and crossfade will need an `AVAudioEngine` back end later.
+///
+/// Now Playing (Lock Screen, Dynamic Island, Control Center):
+/// - iOS: an `MPNowPlayingSession` bound to the player publishes playback state itself;
+///   each `AVPlayerItem` carries its own metadata. Publishing state by hand to
+///   `MPNowPlayingInfoCenter` leaves iOS thinking the app is paused.
+/// - macOS: `MPNowPlayingInfoCenter` with an explicit `playbackState`.
 @Observable
 final class PlayerModel {
     private(set) var queue: [PlexMetadata] = []
@@ -38,12 +44,22 @@ final class PlayerModel {
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var lastTimelineReport = Date.distantPast
     @ObservationIgnored private var artworkTask: Task<Void, Never>?
-    @ObservationIgnored private var artwork: (trackID: String, value: MPMediaItemArtwork)?
+    /// Keyed by Plex artwork path, so a whole album downloads its cover once.
+    @ObservationIgnored private var artworkCache: [String: MPMediaItemArtwork] = [:]
+    #if os(iOS)
+    @ObservationIgnored private let nowPlayingSession: MPNowPlayingSession
+    #endif
 
     init() {
         avPlayer.actionAtItemEnd = .advance
+        #if os(iOS)
+        nowPlayingSession = MPNowPlayingSession(players: [avPlayer])
+        nowPlayingSession.automaticallyPublishesNowPlayingInfo = true
+        Self.registerRemoteCommands(on: nowPlayingSession.remoteCommandCenter, for: self)
+        #else
+        Self.registerRemoteCommands(on: .shared(), for: self)
+        #endif
         observePlayer()
-        Self.registerRemoteCommands(for: self)
     }
 
     func attach(to server: PlexServerClient) {
@@ -73,6 +89,9 @@ final class PlayerModel {
         guard let currentIndex else { return }
         if avPlayer.items().isEmpty { load(index: currentIndex) }
         activateAudioSession()
+        #if os(iOS)
+        nowPlayingSession.becomeActiveIfPossible()
+        #endif
         avPlayer.play()
         isPlaying = true
         updateNowPlaying()
@@ -139,6 +158,15 @@ final class PlayerModel {
         guard let url = server?.directStreamURL(for: track) else { return nil }
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
+        #if os(iOS)
+        item.nowPlayingInfo = Self.metadata(for: track, artwork: artworkCache[track.artworkPath ?? ""])
+        if item.nowPlayingInfo?[MPMediaItemPropertyArtwork] == nil {
+            Task {
+                guard let artwork = await artwork(for: track) else { return }
+                item.nowPlayingInfo?[MPMediaItemPropertyArtwork] = artwork
+            }
+        }
+        #endif
         return item
     }
 
@@ -187,9 +215,12 @@ final class PlayerModel {
 
     private func activateAudioSession() {
         #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-        try? session.setActive(true)
+        // setActive can block for a while: keep it off the main thread.
+        Task.detached(priority: .userInitiated) {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+            try? session.setActive(true)
+        }
         #endif
     }
 
@@ -202,44 +233,57 @@ final class PlayerModel {
         Task { try? await server.reportTimeline(track: track, state: state, position: position) }
     }
 
-    // MARK: Now Playing (Control Center, Lock Screen, menu bar)
+    // MARK: Now Playing
 
+    nonisolated private static func metadata(for track: PlexMetadata, artwork: MPMediaItemArtwork?) -> [String: Any] {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+        ]
+        if let duration = track.durationSeconds { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let artist = track.artistName { info[MPMediaItemPropertyArtist] = artist }
+        if let album = track.parentTitle { info[MPMediaItemPropertyAlbumTitle] = album }
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        return info
+    }
+
+    /// macOS only: iOS publishes through `nowPlayingSession` automatically.
     private func updateNowPlaying() {
+        #if os(macOS)
         let center = MPNowPlayingInfoCenter.default()
         guard let track = current else {
             center.nowPlayingInfo = nil
-            #if os(macOS)
             center.playbackState = .stopped
-            #endif
             return
         }
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
-        ]
-        if let artist = track.artistName { info[MPMediaItemPropertyArtist] = artist }
-        if let album = track.parentTitle { info[MPMediaItemPropertyAlbumTitle] = album }
-        if let artwork, artwork.trackID == track.id { info[MPMediaItemPropertyArtwork] = artwork.value }
+        var info = Self.metadata(for: track, artwork: artworkCache[track.artworkPath ?? ""])
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         center.nowPlayingInfo = info
-        #if os(macOS)
         center.playbackState = isPlaying ? .playing : .paused
         #endif
     }
 
     private func loadArtwork() {
+        #if os(macOS)
         artworkTask?.cancel()
-        guard let track = current,
-              let url = server?.imageURL(for: track.artworkPath, size: 1000) else { return }
+        guard let track = current else { return }
         artworkTask = Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let value = Self.makeArtwork(from: data),
-                  !Task.isCancelled, current?.id == track.id else { return }
-            artwork = (track.id, value)
+            guard await artwork(for: track) != nil, !Task.isCancelled else { return }
             updateNowPlaying()
         }
+        #endif
+    }
+
+    private func artwork(for track: PlexMetadata) async -> MPMediaItemArtwork? {
+        guard let path = track.artworkPath else { return nil }
+        if let cached = artworkCache[path] { return cached }
+        guard let url = server?.imageURL(for: path, size: 1000),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let artwork = Self.makeArtwork(from: data) else { return nil }
+        if artworkCache.count > 50 { artworkCache.removeAll() }
+        artworkCache[path] = artwork
+        return artwork
     }
 
     /// Nonisolated: MediaPlayer calls the artwork handler on a background queue.
@@ -253,8 +297,7 @@ final class PlayerModel {
     }
 
     /// Nonisolated: MediaPlayer calls command handlers outside the main actor.
-    nonisolated private static func registerRemoteCommands(for model: PlayerModel) {
-        let center = MPRemoteCommandCenter.shared()
+    nonisolated private static func registerRemoteCommands(on center: MPRemoteCommandCenter, for model: PlayerModel) {
         center.playCommand.addTarget { [weak model] _ in
             Task { @MainActor in model?.resume() }
             return .success
