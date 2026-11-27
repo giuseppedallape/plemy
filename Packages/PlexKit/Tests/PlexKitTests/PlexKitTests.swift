@@ -59,3 +59,12 @@ struct ConnectionRankingTests {
         #expect(url.absoluteString.contains("forwardUrl=plemy%3A%2F%2Fauth"))
     }
 }
+
+struct HTTPStatusTests {
+
+    @Test func rateLimitedErrorCarriesRetryAfter() {
+        let error = PlexError.rateLimited(retryAfter: 30)
+        #expect(error == .rateLimited(retryAfter: 30))
+        #expect(error != .http(status: 429))
+    }
+}

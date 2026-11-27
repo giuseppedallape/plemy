@@ -49,6 +49,7 @@ extension PlexError: @retroactive LocalizedError {
         case .decoding: String(localized: "The server sent a response Plemy couldn't read.")
         case .noReachableConnection: String(localized: "Couldn't reach your Plex server. Check that it's online.")
         case .pinExpired: String(localized: "The sign-in request expired. Please try again.")
+        case .rateLimited: String(localized: "Plex is receiving too many requests. Wait a minute and try again.")
         }
     }
 }

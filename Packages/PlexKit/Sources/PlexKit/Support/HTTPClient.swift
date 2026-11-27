@@ -7,6 +7,8 @@ public enum PlexError: Error, Sendable, Equatable {
     case decoding(String)
     case noReachableConnection
     case pinExpired
+    /// HTTP 429. `retryAfter` comes from the `Retry-After` header when present.
+    case rateLimited(retryAfter: TimeInterval?)
 }
 
 struct HTTPClient: Sendable {
@@ -20,6 +22,9 @@ struct HTTPClient: Sendable {
         switch http.statusCode {
         case 200..<300: return data
         case 401: throw PlexError.unauthorized
+        case 429:
+            let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            throw PlexError.rateLimited(retryAfter: retryAfter)
         default: throw PlexError.http(status: http.statusCode)
         }
     }

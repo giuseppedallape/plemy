@@ -25,7 +25,10 @@ final class PlayerModel {
     }
 
     var duration: TimeInterval { current?.durationSeconds ?? 0 }
-    var hasNext: Bool { (currentIndex ?? .max) + 1 < queue.count }
+    var hasNext: Bool {
+        guard let currentIndex else { return false }
+        return currentIndex + 1 < queue.count
+    }
 
     /// Exposed for AirPlay route pickers.
     @ObservationIgnored let avPlayer = AVQueuePlayer()

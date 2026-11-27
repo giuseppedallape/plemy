@@ -46,14 +46,21 @@ public struct PlexTVClient: Sendable {
     }
 
     /// Polls the PIN until the user approves it. Throws `CancellationError` when the task is cancelled.
-    public func waitForToken(pin: PlexPin, interval: Duration = .seconds(2)) async throws -> String {
+    ///
+    /// When plex.tv rate-limits (HTTP 429) it waits as long as asked and keeps going.
+    public func waitForToken(pin: PlexPin, interval: Duration = .seconds(3)) async throws -> String {
         let deadline = ContinuousClock.now + .seconds(pin.expiresIn ?? 1800)
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
-            if let token = try await checkPin(id: pin.id).authToken, !token.isEmpty {
-                return token
+            do {
+                if let token = try await checkPin(id: pin.id).authToken, !token.isEmpty {
+                    return token
+                }
+                try await Task.sleep(for: interval)
+            } catch PlexError.rateLimited(let retryAfter) {
+                let wait = min(max(retryAfter ?? 15, 5), 60)
+                try await Task.sleep(for: .seconds(wait))
             }
-            try await Task.sleep(for: interval)
         }
         throw PlexError.pinExpired
     }
