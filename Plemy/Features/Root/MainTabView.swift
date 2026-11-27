@@ -46,6 +46,25 @@ struct MainTabView: View {
                 .frame(minWidth: 460, minHeight: 680)
         }
         #endif
+        .overlay { noticeHUD }
         .task { player.attach(to: library.server) }
+    }
+
+    /// Brief confirmation after Play Next / Add to Queue, then fades away.
+    private var noticeHUD: some View {
+        ZStack {
+            if let notice = player.notice {
+                QueueNoticeHUD(notice: notice)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .id(notice.id)
+                    .task {
+                        try? await Task.sleep(for: .seconds(1.4))
+                        player.dismissNotice(notice.id)
+                    }
+            }
+        }
+        .animation(.spring(duration: 0.35, bounce: 0.25), value: player.notice)
+        .sensoryFeedback(.success, trigger: player.notice?.id) { _, new in new != nil }
+        .allowsHitTesting(false)
     }
 }

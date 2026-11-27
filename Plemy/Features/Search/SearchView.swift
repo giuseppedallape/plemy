@@ -21,10 +21,12 @@ struct SearchView: View {
                                 TrackRow(track: item, showsArtwork: true)
                             }
                             .buttonStyle(.plain)
+                            .playbackContextMenu(for: item)
                         } else {
                             NavigationLink(value: item) {
                                 SearchResultRow(item: item)
                             }
+                            .playbackContextMenu(for: item)
                         }
                     }
                 }

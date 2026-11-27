@@ -63,6 +63,7 @@ struct AlbumShelf: View {
                                 .frame(width: 160)
                         }
                         .buttonStyle(.plain)
+                        .playbackContextMenu(for: album)
                     }
                 }
                 .scrollTargetLayout()
@@ -85,6 +86,7 @@ struct AlbumGrid: View {
                     AlbumCard(album: album, showsArtist: showsArtist)
                 }
                 .buttonStyle(.plain)
+                .playbackContextMenu(for: album)
             }
         }
         .padding(.horizontal)

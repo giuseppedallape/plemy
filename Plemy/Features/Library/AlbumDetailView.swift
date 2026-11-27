@@ -26,6 +26,7 @@ struct AlbumDetailView: View {
                                 TrackRow(track: track)
                             }
                             .buttonStyle(.plain)
+                            .playbackContextMenu(for: track)
                         }
                     } header: {
                         if discs.count > 1 {
@@ -39,6 +40,7 @@ struct AlbumDetailView: View {
             }
             .listStyle(.plain)
         }
+        .playbackToolbarMenu(for: album)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

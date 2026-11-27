@@ -26,6 +26,7 @@ struct PlaylistsView: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .playbackContextMenu(for: playlist)
                     }
                 }
                 .padding()
@@ -73,10 +74,12 @@ struct PlaylistDetailView: View {
                         TrackRow(track: track, showsArtwork: true)
                     }
                     .buttonStyle(.plain)
+                    .playbackContextMenu(for: track)
                 }
             }
             .listStyle(.plain)
         }
+        .playbackToolbarMenu(for: playlist)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

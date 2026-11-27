@@ -12,6 +12,7 @@ struct PlemyApp: App {
                 .environment(player)
                 .task { await app.start() }
         }
+        .commands { PlaybackCommands(player: player) }
         #if os(macOS)
         .defaultSize(width: 1100, height: 760)
         #endif

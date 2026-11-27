@@ -104,6 +104,7 @@ struct ArtistsView: View {
                                     Text(artist.title)
                                 }
                             }
+                            .playbackContextMenu(for: artist)
                         }
                     }
                     .sectionIndexLabel(group.letter)
@@ -150,6 +151,7 @@ struct SongsView: View {
                         TrackRow(track: track, showsArtwork: true)
                     }
                     .buttonStyle(.plain)
+                    .playbackContextMenu(for: track)
                 }
             }
             .listStyle(.plain)

@@ -40,6 +40,7 @@ struct ArtistDetailView: View {
             }
         }
         .navigationTitle(artist.title)
+        .playbackToolbarMenu(for: artist)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

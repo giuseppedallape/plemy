@@ -12,6 +12,22 @@
         }
       }
     },
+    "%@ of %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ di %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@"
+          }
+        }
+      }
+    },
     "%lld songs": {
       "localizations": {
         "en": {
@@ -162,6 +178,26 @@
         }
       }
     },
+    "Add to Queue": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi alla coda"
+          }
+        }
+      }
+    },
+    "Added to Queue": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunto alla coda"
+          }
+        }
+      }
+    },
     "Album": {
       "localizations": {
         "it": {
@@ -188,6 +224,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Album"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto"
           }
         }
       }
@@ -262,6 +308,26 @@
         }
       }
     },
+    "Clear": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiudi"
+          }
+        }
+      }
+    },
     "Connecting to %@…": {
       "localizations": {
         "it": {
@@ -288,6 +354,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connessione"
+          }
+        }
+      }
+    },
+    "Controls": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlli"
           }
         }
       }
@@ -362,6 +438,16 @@
         }
       }
     },
+    "More": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altro"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "it": {
@@ -412,12 +498,52 @@
         }
       }
     },
+    "Nothing Up Next": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun brano in coda"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattivato"
+          }
+        }
+      }
+    },
     "Offline": {
       "localizations": {
         "it": {
           "stringUnit": {
             "state": "translated",
             "value": "Offline"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attivo"
+          }
+        }
+      }
+    },
+    "One": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un brano"
           }
         }
       }
@@ -448,6 +574,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riproduci"
+          }
+        }
+      }
+    },
+    "Play Next": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riproduci dopo"
+          }
+        }
+      }
+    },
+    "Playback Position": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posizione di riproduzione"
+          }
+        }
+      }
+    },
+    "Playing Next": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riproduci dopo"
           }
         }
       }
@@ -538,6 +694,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remota"
+          }
+        }
+      }
+    },
+    "Repeat": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripeti"
+          }
+        }
+      }
+    },
+    "Repeat All": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripeti tutto"
+          }
+        }
+      }
+    },
+    "Repeat Off": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripetizione disattivata"
+          }
+        }
+      }
+    },
+    "Repeat One": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripeti brano"
           }
         }
       }
@@ -652,6 +848,16 @@
         }
       }
     },
+    "The queue will repeat": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La coda verrà ripetuta"
+          }
+        }
+      }
+    },
     "The server address is not valid.": {
       "localizations": {
         "it": {
@@ -698,6 +904,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Questo account Plex non ha server accessibili."
+          }
+        }
+      }
+    },
+    "Up Next": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Successivi"
           }
         }
       }
