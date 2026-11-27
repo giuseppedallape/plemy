@@ -958,6 +958,16 @@
         }
       }
     },
+    "Volume": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Welcome to Plemy": {
       "localizations": {
         "it": {
