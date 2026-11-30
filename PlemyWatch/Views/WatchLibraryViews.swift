@@ -1,33 +1,132 @@
 import SwiftUI
 import PlexKit
 
-struct WatchAlbumsView: View {
+// MARK: - Artists
+
+struct WatchArtistsView: View {
     @Environment(WatchModel.self) private var model
+    @State private var sections: [LetterSection]?
+
+    var body: some View {
+        LetterList(sections: sections) { artist in
+            NavigationLink {
+                WatchArtistView(artist: artist)
+            } label: {
+                HStack(spacing: 10) {
+                    WatchArtwork(path: artist.thumb, size: 36, isCircle: true)
+                    Text(artist.title).lineLimit(2)
+                }
+            }
+        }
+        .navigationTitle("Artists")
+        .task {
+            guard let section = model.section else { return }
+            for await artists in model.list("artists-\(section.key)", maxAge: CachePolicy.library, fetch: {
+                try await $0.artists(in: section)
+            }) {
+                sections = LetterSection.group(artists)
+            }
+        }
+    }
+}
+
+/// An artist: play everything, or pick one of the albums (newest first).
+struct WatchArtistView: View {
+    @Environment(WatchModel.self) private var model
+    @Environment(WatchPlayer.self) private var player
+    let artist: PlexMetadata
+
     @State private var albums: [PlexMetadata]?
+    @State private var isStarting = false
 
     var body: some View {
         List {
+            Section {
+                VStack(spacing: 6) {
+                    WatchArtwork(path: artist.thumb, size: 80, isCircle: true)
+                    Text(artist.title)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+
+                HStack {
+                    Button { start(shuffled: false) } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .accessibilityLabel(Text("Play"))
+                    Button { start(shuffled: true) } label: {
+                        Image(systemName: "shuffle")
+                    }
+                    .accessibilityLabel(Text("Shuffle"))
+                }
+                .buttonStyle(.bordered)
+                .disabled(isStarting)
+                .listRowBackground(Color.clear)
+            }
+
             if let albums {
                 ForEach(albums) { album in
                     NavigationLink {
-                        WatchTrackListView(title: album.title, subtitle: album.artistName, artworkPath: album.artworkPath) {
-                            try await model.server?.children(of: album.ratingKey) ?? []
-                        }
+                        WatchTrackListView(album: album)
                     } label: {
-                        WatchItemRow(item: album)
+                        WatchItemRow(item: album, subtitle: album.year.map(String.init))
                     }
                 }
             } else {
                 ProgressView()
             }
         }
-        .navigationTitle("Albums")
+        .navigationTitle(artist.title)
         .task {
-            guard albums == nil, let server = model.server, let section = model.section else { return }
-            albums = (try? await server.albums(in: section)) ?? []
+            for await items in model.list("artist-\(artist.ratingKey)", maxAge: CachePolicy.artist, fetch: {
+                try await $0.children(of: artist.ratingKey)
+            }) {
+                albums = items.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+            }
+        }
+    }
+
+    private func start(shuffled: Bool) {
+        isStarting = true
+        Task {
+            let tracks = await model.items("artist-tracks-\(artist.ratingKey)", maxAge: CachePolicy.artist) {
+                try await $0.allTracks(of: artist.ratingKey)
+            }
+            player.play(tracks, shuffled: shuffled)
+            isStarting = false
         }
     }
 }
+
+// MARK: - Albums
+
+struct WatchAlbumsView: View {
+    @Environment(WatchModel.self) private var model
+    @State private var sections: [LetterSection]?
+
+    var body: some View {
+        LetterList(sections: sections) { album in
+            NavigationLink {
+                WatchTrackListView(album: album)
+            } label: {
+                WatchItemRow(item: album)
+            }
+        }
+        .navigationTitle("Albums")
+        .task {
+            guard let section = model.section else { return }
+            for await albums in model.list("albums-\(section.key)", maxAge: CachePolicy.library, fetch: {
+                try await $0.albums(in: section)
+            }) {
+                sections = LetterSection.group(albums)
+            }
+        }
+    }
+}
+
+// MARK: - Playlists
 
 struct WatchPlaylistsView: View {
     @Environment(WatchModel.self) private var model
@@ -38,9 +137,7 @@ struct WatchPlaylistsView: View {
             if let playlists {
                 ForEach(playlists) { playlist in
                     NavigationLink {
-                        WatchTrackListView(title: playlist.title, subtitle: nil, artworkPath: playlist.artworkPath) {
-                            try await model.server?.playlistItems(playlist.ratingKey) ?? []
-                        }
+                        WatchTrackListView(playlist: playlist)
                     } label: {
                         WatchItemRow(item: playlist)
                     }
@@ -51,14 +148,50 @@ struct WatchPlaylistsView: View {
         }
         .navigationTitle("Playlists")
         .task {
-            guard playlists == nil, let server = model.server else { return }
-            playlists = (try? await server.playlists()) ?? []
+            for await items in model.list("playlists", maxAge: CachePolicy.library, fetch: {
+                try await $0.playlists()
+            }) {
+                playlists = items
+            }
         }
+    }
+}
+
+// MARK: - Building blocks
+
+/// A long list split by initial. Turning the Digital Crown quickly shows the letter
+/// index, so you jump from A to Z instead of scrolling through hundreds of rows.
+private struct LetterList<Row: View>: View {
+    let sections: [LetterSection]?
+    @ViewBuilder let row: (PlexMetadata) -> Row
+
+    var body: some View {
+        List {
+            if let sections {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.items) { row($0) }
+                    } header: {
+                        Text(section.letter)
+                    }
+                    .sectionIndexLabel(section.letter)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .listSectionIndexVisibility(.visible)
     }
 }
 
 struct WatchItemRow: View {
     let item: PlexMetadata
+    var subtitle: String?
+
+    init(item: PlexMetadata, subtitle: String? = nil) {
+        self.item = item
+        self.subtitle = subtitle ?? item.artistName
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -66,8 +199,8 @@ struct WatchItemRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
                     .lineLimit(2)
-                if let artist = item.artistName {
-                    Text(artist)
+                if let subtitle {
+                    Text(subtitle)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -77,18 +210,46 @@ struct WatchItemRow: View {
     }
 }
 
+// MARK: - Tracks
+
 /// An album, playlist or downloaded album: play, shuffle, download, and the tracks.
 struct WatchTrackListView: View {
     @Environment(WatchPlayer.self) private var player
     @Environment(PlexDownloadManager.self) private var downloads
     @Environment(WatchModel.self) private var model
 
+    enum Source {
+        /// Already on the Watch (downloads).
+        case local([PlexMetadata])
+        /// From the server, through the list cache.
+        case remote(key: String, maxAge: TimeInterval, fetch: (PlexServerClient) async throws -> [PlexMetadata])
+    }
+
     let title: String
     let subtitle: String?
     let artworkPath: String?
-    let load: () async throws -> [PlexMetadata]
+    let source: Source
 
     @State private var tracks: [PlexMetadata]?
+
+    init(title: String, subtitle: String?, artworkPath: String?, source: Source) {
+        self.title = title
+        self.subtitle = subtitle
+        self.artworkPath = artworkPath
+        self.source = source
+    }
+
+    init(album: PlexMetadata) {
+        self.init(title: album.title, subtitle: album.artistName, artworkPath: album.artworkPath, source: .remote(
+            key: "album-\(album.ratingKey)", maxAge: CachePolicy.album, fetch: { try await $0.children(of: album.ratingKey) }
+        ))
+    }
+
+    init(playlist: PlexMetadata) {
+        self.init(title: playlist.title, subtitle: nil, artworkPath: playlist.artworkPath, source: .remote(
+            key: "playlist-\(playlist.ratingKey)", maxAge: CachePolicy.playlist, fetch: { try await $0.playlistItems(playlist.ratingKey) }
+        ))
+    }
 
     var body: some View {
         List {
@@ -155,8 +316,14 @@ struct WatchTrackListView: View {
         }
         .navigationTitle(title)
         .task {
-            guard tracks == nil else { return }
-            tracks = (try? await load()) ?? []
+            switch source {
+            case .local(let items):
+                tracks = items
+            case let .remote(key, maxAge, fetch):
+                for await items in model.list(key, maxAge: maxAge, fetch: fetch) {
+                    tracks = items
+                }
+            }
         }
     }
 

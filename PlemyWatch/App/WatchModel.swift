@@ -124,6 +124,8 @@ final class WatchModel {
         linkTask?.cancel()
         player.stop()
         keychain.set(nil, for: Keys.token)
+        ListCache.removeAll()
+        ArtworkCache.shared.removeAll()
         server = nil
         section = nil
         phase = .needsAccount
@@ -157,6 +159,41 @@ final class WatchModel {
         } catch {
             phase = DownloadFiles.hasCompletedDownloads ? .offline : .failed(error.localizedDescription)
         }
+    }
+
+    // MARK: Library lists
+
+    /// A list from the server, through the Watch's cache: yields the saved copy at once,
+    /// then the server's when the copy is missing or older than `maxAge`.
+    func list(
+        _ key: String,
+        maxAge: TimeInterval,
+        fetch: @escaping (PlexServerClient) async throws -> [PlexMetadata]
+    ) -> AsyncStream<[PlexMetadata]> {
+        let scope = server?.machineIdentifier ?? UserDefaults.standard.string(forKey: Keys.serverID) ?? "none"
+        let server = server
+        return AsyncStream { continuation in
+            let task = Task {
+                let saved = await ListCache.load(key, server: scope)
+                if let saved { continuation.yield(saved.items) }
+                if let server, saved.map({ $0.age > maxAge }) ?? true,
+                   let fresh = try? await fetch(server) {
+                    if fresh != saved?.items { continuation.yield(fresh) }
+                    await ListCache.save(fresh, key: key, server: scope)
+                } else if saved == nil {
+                    continuation.yield([])
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// The latest copy of a list (for Play / Shuffle without showing it).
+    func items(_ key: String, maxAge: TimeInterval, fetch: @escaping (PlexServerClient) async throws -> [PlexMetadata]) async -> [PlexMetadata] {
+        var latest: [PlexMetadata] = []
+        for await items in list(key, maxAge: maxAge, fetch: fetch) { latest = items }
+        return latest
     }
 
     // MARK: Downloads requested from the iPhone

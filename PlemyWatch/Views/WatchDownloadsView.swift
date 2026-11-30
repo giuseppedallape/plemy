@@ -18,9 +18,7 @@ struct WatchDownloadsView: View {
             }
             ForEach(albums) { album in
                 NavigationLink {
-                    WatchTrackListView(title: album.title, subtitle: album.artist, artworkPath: album.artworkPath) {
-                        album.tracks
-                    }
+                    WatchTrackListView(title: album.title, subtitle: album.artist, artworkPath: album.artworkPath, source: .local(album.tracks))
                 } label: {
                     HStack(spacing: 10) {
                         WatchArtwork(path: album.artworkPath, size: 36)

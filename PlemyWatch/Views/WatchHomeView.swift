@@ -37,6 +37,11 @@ struct WatchHomeView: View {
                     }
                     if model.phase == .ready {
                         NavigationLink {
+                            WatchArtistsView()
+                        } label: {
+                            Label("Artists", systemImage: "music.mic")
+                        }
+                        NavigationLink {
                             WatchAlbumsView()
                         } label: {
                             Label("Albums", systemImage: "square.stack")
@@ -66,37 +71,45 @@ struct WatchHomeView: View {
     }
 }
 
-/// Square cover: the copy saved with downloads, or the server's photo transcoder.
+/// A cover (or round artist photo) from the Watch's artwork cache.
 struct WatchArtwork: View {
     @Environment(WatchModel.self) private var model
     let path: String?
     var size: CGFloat = 40
+    var isCircle = false
+
+    @State private var image: UIImage?
+
+    init(path: String?, size: CGFloat = 40, isCircle: Bool = false) {
+        self.path = path
+        self.size = size
+        self.isCircle = isCircle
+        // Already in memory: show it on the first frame, no flash while scrolling.
+        _image = State(initialValue: ArtworkCache.shared.cached(path, pixels: ArtworkCache.pixels(for: size)))
+    }
 
     var body: some View {
-        Group {
-            if let file = DownloadFiles.existingArtworkFile(for: path),
-               let image = UIImage(contentsOfFile: file.path()) {
+        ZStack {
+            if let image {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let url = model.server?.imageURL(for: path, size: Int(size * 2)) {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    placeholder
-                }
             } else {
-                placeholder
+                Rectangle().fill(.gray.opacity(0.3))
+                Image(systemName: isCircle ? "music.mic" : "music.note")
+                    .font(.system(size: size / 3))
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: max(size / 8, 3)))
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Rectangle().fill(.gray.opacity(0.3))
-            Image(systemName: "music.note")
-                .font(.system(size: size / 3))
-                .foregroundStyle(.secondary)
+        .clipShape(isCircle ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: max(size / 8, 3))))
+        .task(id: path) {
+            let pixels = ArtworkCache.pixels(for: size)
+            if let cached = ArtworkCache.shared.cached(path, pixels: pixels) {
+                image = cached
+                return
+            }
+            image = nil
+            guard let path else { return }
+            image = await ArtworkCache.shared.image(for: path, pixels: pixels, server: model.server)
         }
     }
 }
