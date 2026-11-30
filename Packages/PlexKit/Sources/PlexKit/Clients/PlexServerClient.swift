@@ -102,6 +102,18 @@ public struct PlexServerClient: Sendable {
         ] + Self.page(start: start, size: limit)).metadata
     }
 
+    /// An artist's most listened tracks (Plex ranks them by Last.fm listeners), one per title.
+    /// Empty when the server has no popularity data.
+    public func popularTracks(of artistKey: String, in section: PlexLibrarySection, limit: Int = 10) async throws -> [PlexMetadata] {
+        try await container("/library/sections/\(section.key)/all", query: [
+            URLQueryItem(name: "type", value: String(PlexMetadataKind.track.rawValue)),
+            URLQueryItem(name: "artist.id", value: artistKey),
+            URLQueryItem(name: "group", value: "title"),
+            URLQueryItem(name: "ratingCount>", value: "1"),
+            URLQueryItem(name: "sort", value: "ratingCount:desc"),
+        ] + Self.page(start: 0, size: limit)).metadata
+    }
+
     /// Albums of an artist, or tracks of an album.
     public func children(of ratingKey: String) async throws -> [PlexMetadata] {
         try await container("/library/metadata/\(ratingKey)/children").metadata

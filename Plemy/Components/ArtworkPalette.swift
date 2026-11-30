@@ -210,13 +210,16 @@ private extension PlatformImage {
 extension View {
     /// Paints the page in the cover's colour (Apple Music style): background, light or dark
     /// text, white or black accents, matching bars. No palette yet → the normal look.
-    func artworkTinted(_ palette: ArtworkPalette?) -> some View {
-        modifier(ArtworkTint(palette: palette))
+    /// `solidBar: false` leaves the navigation bar see-through, for pages that start
+    /// with a full-bleed photo.
+    func artworkTinted(_ palette: ArtworkPalette?, solidBar: Bool = true) -> some View {
+        modifier(ArtworkTint(palette: palette, solidBar: solidBar))
     }
 }
 
 private struct ArtworkTint: ViewModifier {
     let palette: ArtworkPalette?
+    let solidBar: Bool
     @Environment(\.colorScheme) private var systemScheme
 
     func body(content: Content) -> some View {
@@ -239,7 +242,7 @@ private struct ArtworkTint: ViewModifier {
             // The bar's own buttons (Back) only follow the scheme with a visible bar
             // background: painted in the page colour, it doesn't show.
             .toolbarBackground(palette?.backgroundColor ?? .clear, for: .navigationBar)
-            .toolbarBackgroundVisibility(palette == nil ? .automatic : .visible, for: .navigationBar)
+            .toolbarBackgroundVisibility(!solidBar ? .hidden : palette == nil ? .automatic : .visible, for: .navigationBar)
             .toolbarColorScheme(palette == nil ? nil : scheme, for: .navigationBar)
             #endif
             .animation(.easeInOut(duration: 0.4), value: palette)

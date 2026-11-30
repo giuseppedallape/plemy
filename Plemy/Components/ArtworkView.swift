@@ -11,6 +11,9 @@ struct ArtworkView: View {
     var size: CGFloat = 200
     var cornerRadius: CGFloat = 8
     var isCircle = false
+    /// Hairline edge that keeps white covers from melting into the page. Off for
+    /// full-bleed photos.
+    var showsBorder = true
 
     /// Last loaded image. Kept while a new URL loads, so switching tracks
     /// swaps covers instead of flashing the placeholder.
@@ -30,7 +33,7 @@ struct ArtworkView: View {
                 }
             }
             .clipShape(shape)
-            .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
+            .overlay { shape.stroke(.primary.opacity(showsBorder ? 0.08 : 0), lineWidth: 0.5) }
             .task(id: url?.absoluteString ?? path) {
                 if let url, let cached = ImageCache.shared.cached(url) {
                     image = cached

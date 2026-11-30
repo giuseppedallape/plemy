@@ -25,6 +25,8 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
     public let parentTitle: String?
     public let parentThumb: String?
     public let parentIndex: Int?
+    /// Track: the album's year.
+    public let parentYear: Int?
 
     /// Track: artist.
     public let grandparentRatingKey: String?
@@ -58,7 +60,7 @@ public struct PlexMetadata: Codable, Sendable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case ratingKey, key, guid, type, title, titleSort, summary
-        case parentRatingKey, parentTitle, parentThumb, parentIndex
+        case parentRatingKey, parentTitle, parentThumb, parentIndex, parentYear
         case grandparentRatingKey, grandparentTitle, grandparentThumb
         case originalTitle, thumb, art, composite
         case index, year, duration, addedAt, lastViewedAt, viewCount
