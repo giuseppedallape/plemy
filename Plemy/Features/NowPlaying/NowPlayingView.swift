@@ -1,11 +1,13 @@
 import SwiftUI
 import PlexKit
 
-/// Full-screen player in the spirit of Apple Music.
+/// Full-screen player, laid out like Apple Music.
 ///
-/// Two layouts share the transport controls at the bottom:
-/// - **Artwork**: large cover that relaxes (shrinks) when paused.
-/// - **Queue**: the cover flies into a compact header and Up Next takes the space.
+/// It zooms out of the mini player and back into it (the system zoom transition, so a
+/// swipe down anywhere closes it). Two layouts share the transport controls:
+/// - **Artwork**: a cover wider than the controls column; it relaxes when paused.
+/// - **Queue**: the cover flies into a compact header; scrolling the list hides the
+///   controls to give it the whole screen.
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(Library.self) private var library: Library?
@@ -16,61 +18,39 @@ struct NowPlayingView: View {
     }
 
     @State private var panel: Panel = .artwork
-    @State private var dragOffset: CGFloat = 0
+    /// The queue list is scrolled: controls and header step aside.
+    @State private var queueExpanded = false
     @State private var nextTaps = 0
     @State private var previousTaps = 0
     @State private var quality: AudioQuality?
     @State private var palette: ArtworkPalette?
     @Namespace private var namespace
 
+    /// The presenter passes the colours it already has, so the player zooms open in colour.
+    init(palette: ArtworkPalette? = nil) {
+        _palette = State(initialValue: palette)
+    }
+
+    /// Controls sit a little inside the cover's edges, like Apple Music.
+    private let controlsInset: CGFloat = 8
+
     var body: some View {
         VStack(spacing: 0) {
             grabber
 
-            Group {
-                switch panel {
-                case .artwork: artworkLayout
-                case .queue: queueLayout
-                }
+            switch panel {
+            case .artwork: artworkLayout
+            case .queue: queueLayout
             }
-            .frame(maxHeight: .infinity, alignment: .top)
-
-            // Spare height is shared out between the groups, so the cover stays on top
-            // and the controls breathe, like Apple Music.
-            VStack(spacing: 0) {
-                PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
-                    if let delivered = player.currentDeliveredQuality, delivered != .original {
-                        StreamQualityBadge(quality: delivered)
-                            .transition(.opacity)
-                    } else if let quality {
-                        AudioQualityBadge(quality: quality)
-                            .transition(.opacity)
-                    }
-                } onSeek: {
-                    player.seek(to: $0)
-                }
-                Spacer(minLength: 12)
-                controls
-                Spacer(minLength: 12)
-                #if os(iOS)
-                VolumeSlider()
-                Spacer(minLength: 12)
-                #endif
-                bottomBar
-            }
-            .frame(maxWidth: 520, maxHeight: panel == .artwork ? 330 : nil)
-            .fixedSize(horizontal: false, vertical: panel == .queue)
-            .padding(.top, 12)
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { background }
         .environment(\.colorScheme, .dark)
-        .offset(y: dragOffset)
         .task(id: player.current?.artworkPath) {
             let path = player.current?.artworkPath
-            if let cached = PaletteCache.shared.cached(path) {
+            if let cached = PaletteCache.shared.immediate(path) {
                 palette = cached
             } else if let loaded = await PaletteCache.shared.palette(for: path, library: library) {
                 palette = loaded
@@ -81,6 +61,7 @@ struct NowPlayingView: View {
             let loaded = if let library { await library.audioQuality(of: track) } else { track.audioQuality }
             withAnimation { quality = loaded }
         }
+        .onChange(of: panel) { _, _ in queueExpanded = false }
     }
 
     // MARK: Layouts
@@ -89,56 +70,94 @@ struct NowPlayingView: View {
         Capsule()
             .fill(.secondary)
             .frame(width: 40, height: 5)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
             .onTapGesture { dismiss() }
-            .gesture(dismissDrag)
             .accessibilityLabel(Text("Close"))
             .accessibilityAddTraits(.isButton)
     }
 
+    /// Cover on top, then title, progress, transport, volume and the bottom row, with the
+    /// spare height shared out between them. The cover gets its room first, so on small
+    /// phones it shrinks rather than squeezing the controls.
     private var artworkLayout: some View {
-        VStack(spacing: 20) {
-            // Takes all the room left, staying square: smaller phones get a smaller
-            // cover instead of squeezing the controls.
+        VStack(spacing: 0) {
             ArtworkView(path: player.current?.artworkPath, size: 600, cornerRadius: 12)
                 .matchedGeometryEffect(id: "artwork", in: namespace)
-                .shadow(color: .black.opacity(player.isPlaying ? 0.4 : 0.2), radius: player.isPlaying ? 28 : 14, y: 14)
-                .scaleEffect(player.isPlaying ? 1 : 0.8)
+                .shadow(color: .black.opacity(player.isPlaying ? 0.35 : 0.2), radius: player.isPlaying ? 26 : 12, y: 12)
+                .scaleEffect(player.isPlaying ? 1 : 0.82)
                 .animation(.spring(duration: 0.55, bounce: 0.3), value: player.isPlaying)
-                .frame(maxWidth: 520)
-                .padding(.top, 10)
+                .frame(maxWidth: 560)
+                .padding(.top, 6)
+                .layoutPriority(1)
+
+            Spacer(minLength: 16)
+
             HStack(spacing: 4) {
                 trackTitles(titleFont: .title3.bold(), subtitleFont: .title3)
                 Spacer(minLength: 8)
                 trackActions
             }
-            .frame(maxWidth: 520)
+            .padding(.horizontal, controlsInset)
+
+            Spacer(minLength: 12)
+            transport
         }
-        .contentShape(.rect)
-        .gesture(dismissDrag)
     }
 
     private var queueLayout: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                ArtworkView(path: player.current?.artworkPath, size: 120, cornerRadius: 8)
-                    .matchedGeometryEffect(id: "artwork", in: namespace)
-                    .frame(width: 64)
-                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                trackTitles(titleFont: .headline, subtitleFont: .subheadline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+            if !queueExpanded {
+                HStack(spacing: 14) {
+                    ArtworkView(path: player.current?.artworkPath, size: 120, cornerRadius: 8)
+                        .matchedGeometryEffect(id: "artwork", in: namespace)
+                        .frame(width: 72)
+                        .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                    trackTitles(titleFont: .headline, subtitleFont: .subheadline)
+                    Spacer(minLength: 4)
+                    trackActions
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
-            .padding(.top, 8)
-            .contentShape(.rect)
-            .gesture(dismissDrag)
 
-            QueuePanel()
+            QueuePanel(isExpanded: $queueExpanded)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
+
+            if !queueExpanded {
+                transport
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
-        .frame(maxWidth: 520)
+        .animation(.spring(duration: 0.45, bounce: 0.12), value: queueExpanded)
+    }
+
+    /// Progress, transport, volume and the bottom row, spread over the space they get.
+    private var transport: some View {
+        VStack(spacing: 0) {
+            PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
+                if let delivered = player.currentDeliveredQuality, delivered != .original {
+                    StreamQualityBadge(quality: delivered)
+                        .transition(.opacity)
+                } else if let quality {
+                    AudioQualityBadge(quality: quality)
+                        .transition(.opacity)
+                }
+            } onSeek: {
+                player.seek(to: $0)
+            }
+            Spacer(minLength: 10)
+            controls
+            Spacer(minLength: 10)
+            #if os(iOS)
+            VolumeSlider()
+            Spacer(minLength: 10)
+            #endif
+            bottomBar
+        }
+        .padding(.horizontal, controlsInset)
+        .frame(maxHeight: panel == .artwork ? 360 : 300)
     }
 
     private func trackTitles(titleFont: Font, subtitleFont: Font) -> some View {
@@ -245,10 +264,10 @@ struct NowPlayingView: View {
                 Image(systemName: "list.bullet")
                     .font(.title3.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .foregroundStyle(panel == .queue ? AnyShapeStyle(.black) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(panel == .queue ? AnyShapeStyle(pageColor) : AnyShapeStyle(.secondary))
                     .background {
                         if panel == .queue {
-                            Circle().fill(.primary.opacity(0.85))
+                            Circle().fill(.secondary)
                         }
                     }
             }
@@ -261,18 +280,21 @@ struct NowPlayingView: View {
 
     // MARK: Background & dismissal
 
-    /// The cover's colours in a slowly drifting mesh, like Apple Music (still while paused).
+    private var pageColor: Color { (palette ?? .neutral).backgroundColor }
+
+    /// The cover's colours in a mesh whose points wander slowly (tens of seconds per
+    /// cycle), so the colours drift and blend like Apple Music. Still while paused.
     private var background: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !player.isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !player.isPlaying)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let drift = { (speed: Double, phase: Double) in Float(sin(t / speed + phase) * 0.12) }
+            let drift = { (period: Double, phase: Double) in Float(sin(t * 2 * .pi / period + phase) * 0.22) }
             MeshGradient(
                 width: 3,
                 height: 3,
                 points: [
-                    [0, 0], [0.5 + drift(9, 0), 0], [1, 0],
-                    [0, 0.5 + drift(11, 1)], [0.5 + drift(7, 2), 0.5 + drift(8, 3)], [1, 0.5 + drift(10, 4)],
-                    [0, 1], [0.5 + drift(12, 5), 1], [1, 1],
+                    [0, 0], [0.5 + drift(37, 0), 0], [1, 0],
+                    [0, 0.5 + drift(43, 1)], [0.5 + drift(29, 2), 0.5 + drift(31, 3)], [1, 0.5 + drift(41, 4)],
+                    [0, 1], [0.5 + drift(47, 5), 1], [1, 1],
                 ],
                 colors: meshColors
             )
@@ -292,21 +314,5 @@ struct NowPlayingView: View {
             c[0].mix(with: c[2], by: 0.5), center, c[1].mix(with: c[3], by: 0.5),
             c[2], c[2].mix(with: c[3], by: 0.5), c[3],
         ]
-    }
-
-    /// Swipe down to close. Attached to the header areas only, so it never
-    /// fights the queue list's scrolling or the scrubber.
-    private var dismissDrag: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                dragOffset = max(value.translation.height, 0)
-            }
-            .onEnded { value in
-                if value.translation.height > 140 || value.predictedEndTranslation.height > 400 {
-                    dismiss()
-                } else {
-                    withAnimation(.spring) { dragOffset = 0 }
-                }
-            }
     }
 }

@@ -58,6 +58,8 @@ extension View {
 private struct PlayerChrome: ViewModifier {
     @Environment(PlayerModel.self) private var player
     @State private var showsNowPlaying = false
+    /// The player zooms out of the mini player and back into it.
+    @Namespace private var playerZoom
 
     func body(content: Content) -> some View {
         content
@@ -65,9 +67,11 @@ private struct PlayerChrome: ViewModifier {
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory {
                 MiniPlayerView { showsNowPlaying = true }
+                    .matchedTransitionSource(id: "nowPlaying", in: playerZoom)
             }
             .fullScreenCover(isPresented: $showsNowPlaying) {
-                NowPlayingView()
+                NowPlayingView(palette: PaletteCache.shared.immediate(player.current?.artworkPath))
+                    .navigationTransition(.zoom(sourceID: "nowPlaying", in: playerZoom))
             }
             #else
             .safeAreaInset(edge: .bottom) {

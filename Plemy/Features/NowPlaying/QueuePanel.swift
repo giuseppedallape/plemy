@@ -1,14 +1,17 @@
 import SwiftUI
 import PlexKit
 
-/// "Up Next" inside Now Playing: shuffle/repeat toggles, then the upcoming tracks.
-/// Long-press and drag to reorder, swipe to remove, tap to play.
+/// "Up Next" inside Now Playing: shuffle/repeat capsules, then the upcoming tracks.
+/// Long-press and drag to reorder, swipe to remove, tap to play. Scrolling the list
+/// sets `isExpanded`, and the player hands it the whole screen.
 struct QueuePanel: View {
     @Environment(PlayerModel.self) private var player
+    @Binding var isExpanded: Bool
 
     var body: some View {
         let upNext = player.upNext
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
+            toggles
             header(isEmpty: upNext.isEmpty)
 
             List {
@@ -27,6 +30,21 @@ struct QueuePanel: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
+            // Bounces even when the queue fits, so a pull down can bring the controls back.
+            .scrollBounceBehavior(.always, axes: .vertical)
+            // Scrolling up expands the queue, scrolling back to the top brings the controls
+            // back. While expanded, room at the end keeps even a short queue scrollable
+            // (otherwise it would fit, jump to the top and collapse at once).
+            .contentMargins(.bottom, isExpanded ? 360 : 0, for: .scrollContent)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                if !isExpanded, offset > 20 {
+                    isExpanded = true
+                } else if isExpanded, offset <= 0 {
+                    isExpanded = false
+                }
+            }
             .overlay {
                 if upNext.isEmpty {
                     Text(player.repeatMode == .off ? "Nothing Up Next" : "The queue will repeat")
@@ -45,45 +63,49 @@ struct QueuePanel: View {
         }
     }
 
+    /// Wide capsules, like Apple Music's row above the queue.
+    private var toggles: some View {
+        HStack(spacing: 12) {
+            QueueToggle(isOn: player.isShuffled, systemImage: "shuffle") {
+                withAnimation(.snappy) { player.toggleShuffle() }
+            }
+            .accessibilityLabel(Text("Shuffle"))
+            .accessibilityValue(player.isShuffled ? Text("On") : Text("Off"))
+
+            QueueToggle(isOn: player.repeatMode != .off, systemImage: player.repeatMode.systemImage) {
+                player.cycleRepeatMode()
+            }
+            .accessibilityLabel(Text(player.repeatMode.label))
+        }
+    }
+
     private func header(isEmpty: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center) {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Up Next")
                     .font(.title3.bold())
-                Spacer()
-                HStack(spacing: 10) {
-                    QueueToggle(isOn: player.isShuffled, systemImage: "shuffle") {
-                        withAnimation(.snappy) { player.toggleShuffle() }
-                    }
-                    .accessibilityLabel(Text("Shuffle"))
-                    .accessibilityValue(player.isShuffled ? Text("On") : Text("Off"))
-
-                    QueueToggle(isOn: player.repeatMode != .off, systemImage: player.repeatMode.systemImage) {
-                        player.cycleRepeatMode()
-                    }
-                    .accessibilityLabel(Text(player.repeatMode.label))
-                }
-            }
-            if !isEmpty {
-                HStack {
+                if !isEmpty {
                     let upNext = player.upNext
                     let minutes = Int(upNext.compactMap(\.track.durationSeconds).reduce(0, +) / 60)
                     Text("\(upNext.count) songs, \(minutes) minutes")
-                    Spacer()
-                    Button("Clear") {
-                        withAnimation { player.clearUpNext() }
-                    }
-                    .buttonStyle(.plain)
-                    .fontWeight(.semibold)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.subheadline)
+            }
+            Spacer()
+            if !isEmpty {
+                Button("Clear") {
+                    withAnimation { player.clearUpNext() }
+                }
+                .buttonStyle(.plain)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             }
         }
     }
 }
 
-/// Rounded square toggle, filled when on (Apple Music's shuffle/repeat buttons).
+/// Capsule toggle, filled when on (Apple Music's shuffle/repeat buttons).
 private struct QueueToggle: View {
     let isOn: Bool
     let systemImage: String
@@ -94,12 +116,13 @@ private struct QueueToggle: View {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 40, height: 32)
-                .foregroundStyle(isOn ? AnyShapeStyle(.black) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .foregroundStyle(isOn ? AnyShapeStyle(.black.opacity(0.75)) : AnyShapeStyle(.primary))
                 .background {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isOn ? AnyShapeStyle(.primary.opacity(0.85)) : AnyShapeStyle(.primary.opacity(0.12)))
+                    Capsule()
+                        .fill(isOn ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.primary.opacity(0.14)))
                 }
+                .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: isOn)
