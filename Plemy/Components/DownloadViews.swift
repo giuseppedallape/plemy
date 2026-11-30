@@ -43,10 +43,12 @@ struct DownloadIndicator: View {
     }
 }
 
-/// Toolbar button for an album or playlist: download, progress, or downloaded (with remove).
+/// Download button for an album or playlist: download, progress, or downloaded (with remove).
+/// In a toolbar by default; with a `diameter` it's a round glass button for a page header.
 struct DownloadToolbarButton: View {
     @Environment(DownloadManager.self) private var downloads
     let tracks: [PlexMetadata]
+    var diameter: CGFloat?
 
     @State private var confirmsRemoval = false
 
@@ -54,25 +56,54 @@ struct DownloadToolbarButton: View {
         Group {
             switch downloads.state(of: tracks) {
             case nil:
-                Button("Download", systemImage: "arrow.down") {
-                    downloads.download(tracks)
+                Button { downloads.download(tracks) } label: {
+                    icon("Download", systemImage: "arrow.down")
                 }
             case .downloading(let progress):
                 ProgressRing(progress: progress)
                     .frame(width: 20, height: 20)
                     .padding(4)
+                    .frame(width: diameter, height: diameter)
             case .downloaded:
-                Button("Remove Download", systemImage: "arrow.down.circle.fill") {
-                    confirmsRemoval = true
+                Button { confirmsRemoval = true } label: {
+                    icon("Remove Download", systemImage: "arrow.down.circle.fill")
                 }
-                .tint(.accentColor)
+                .tint(diameter == nil ? .accentColor : nil)
             }
         }
+        .modifier(RoundGlass(isRound: diameter != nil))
         .sensoryFeedback(.success, trigger: downloads.state(of: tracks) == .downloaded) { _, done in done }
         .confirmationDialog("Remove Download", isPresented: $confirmsRemoval, titleVisibility: .hidden) {
             Button("Remove Download", role: .destructive) { downloads.remove(tracks) }
         } message: {
             Text("The music stays in your Plex library and can be downloaded again.")
+        }
+    }
+
+    @ViewBuilder
+    private func icon(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        if let diameter {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .frame(width: diameter, height: diameter)
+                .contentShape(.circle)
+                .accessibilityLabel(Text(title))
+        } else {
+            Label(title, systemImage: systemImage)
+        }
+    }
+}
+
+private struct RoundGlass: ViewModifier {
+    let isRound: Bool
+
+    func body(content: Content) -> some View {
+        if isRound {
+            content
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            content
         }
     }
 }

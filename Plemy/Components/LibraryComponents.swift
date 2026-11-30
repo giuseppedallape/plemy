@@ -101,6 +101,8 @@ struct TrackRow: View {
     let track: PlexMetadata
     /// Album view shows the track number; lists show artwork.
     var showsArtwork = false
+    /// Album pages leave it out, like Apple Music (the total is in the footer).
+    var showsDuration = true
 
     private var isCurrent: Bool { player.current?.id == track.id }
 
@@ -140,7 +142,7 @@ struct TrackRow: View {
 
             DownloadIndicator(track: track)
 
-            if let seconds = track.durationSeconds {
+            if showsDuration, let seconds = track.durationSeconds {
                 Text(seconds.minutesSeconds)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -170,6 +172,48 @@ struct PlayShuffleButtons: View {
         .buttonStyle(.glass)
         .controlSize(.large)
         .foregroundStyle(.tint)
+    }
+}
+
+/// Apple Music's page header buttons: a round glass button…
+struct RoundGlassButton: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    var diameter: CGFloat = 50
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .frame(width: diameter, height: diameter)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(Text(title))
+    }
+}
+
+/// …and the solid "Play" capsule between them, filled with the page's contrast colour
+/// and lettered in the page colour.
+struct PlayCapsuleButton: View {
+    var title: LocalizedStringKey = "Play"
+    var systemImage = "play.fill"
+    let palette: ArtworkPalette?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.headline)
+                .foregroundStyle(palette?.backgroundColor ?? .white)
+                .frame(minWidth: 150, minHeight: 50)
+                .padding(.horizontal, 12)
+                .background(Capsule().fill(palette.map { $0.isLight ? Color.black : .white } ?? .accentColor))
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.pressableCard)
     }
 }
 

@@ -1,6 +1,8 @@
 import SwiftUI
 import PlexKit
 
+/// An album, Apple Music style: the page takes the cover's colour, one big Play
+/// between Shuffle and Download, and the tracks with a "…" menu each.
 struct AlbumDetailView: View {
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
@@ -10,6 +12,13 @@ struct AlbumDetailView: View {
     /// Set by tapping the artist name. A NavigationLink inside a List would render as a
     /// full-width row with a chevron, so the header uses a button + navigationDestination.
     @State private var artistToShow: PlexMetadata?
+    @State private var palette: ArtworkPalette?
+
+    init(album: PlexMetadata) {
+        self.album = album
+        // Seen before: the page opens already in colour.
+        _palette = State(initialValue: PaletteCache.shared.cached(album.artworkPath))
+    }
 
     /// Everything the page shows. Only the tracks are required; the rest is best effort.
     private struct Page {
@@ -26,42 +35,41 @@ struct AlbumDetailView: View {
             List {
                 header(page)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 12, trailing: 20))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 18, trailing: 20))
+                    .listRowBackground(Color.clear)
 
                 let discs = Dictionary(grouping: page.tracks) { $0.parentIndex ?? 1 }
                 ForEach(discs.keys.sorted(), id: \.self) { disc in
                     Section {
                         ForEach(discs[disc] ?? []) { track in
-                            Button {
-                                player.play(page.tracks, startingAt: page.tracks.firstIndex(of: track) ?? 0)
-                            } label: {
-                                TrackRow(track: track)
-                            }
-                            .buttonStyle(.plain)
-                            .playbackContextMenu(for: track)
+                            trackRow(track, in: page.tracks)
                         }
                     } header: {
                         if discs.count > 1 {
                             Text("Disc \(disc)")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
 
                 footer(page)
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    DownloadToolbarButton(tracks: page.tracks)
-                }
-            }
         }
         .playbackToolbarMenu(for: album)
+        // After the toolbar, so its buttons get the page's colours too.
+        .artworkTinted(palette)
         .navigationDestination(item: $artistToShow) { ArtistDetailView(artist: $0) }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .task {
+            guard palette == nil else { return }
+            palette = await PaletteCache.shared.palette(for: album.artworkPath, library: library)
+        }
     }
 
     private func load() async throws -> Page {
@@ -79,37 +87,31 @@ struct AlbumDetailView: View {
     // MARK: Header
 
     private func header(_ page: Page) -> some View {
-        VStack(spacing: 14) {
-            ArtworkView(path: album.artworkPath, size: 600, cornerRadius: 10)
-                .frame(maxWidth: 280)
-                .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
-                .padding(.top, 8)
+        VStack(spacing: 16) {
+            ArtworkView(path: album.artworkPath, size: 600, cornerRadius: 12)
+                .frame(maxWidth: 270)
+                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                .padding(.top, 4)
 
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Text(album.title)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-
                 artistLine(page.artist)
-
-                if let line = genreYearLine(page.details) {
-                    Text(line)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-
-                if let quality = page.quality {
-                    AudioQualityBadge(quality: quality, showsDetail: true)
-                        .padding(.top, 4)
-                }
+                infoLine(page)
+                    .padding(.top, 3)
             }
 
-            PlayShuffleButtons {
-                player.play(page.tracks)
-            } shuffle: {
-                player.play(page.tracks, shuffled: true)
+            HStack(spacing: 18) {
+                RoundGlassButton(title: "Shuffle", systemImage: "shuffle") {
+                    player.play(page.tracks, shuffled: true)
+                }
+                PlayCapsuleButton(palette: palette) {
+                    player.play(page.tracks)
+                }
+                DownloadToolbarButton(tracks: page.tracks, diameter: 50)
             }
-            .frame(maxWidth: 420)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
     }
@@ -117,25 +119,68 @@ struct AlbumDetailView: View {
     @ViewBuilder
     private func artistLine(_ artist: PlexMetadata?) -> some View {
         if let name = album.artistName {
-            if let artist {
-                Button(name) { artistToShow = artist }
-                    .font(.title3)
-                    .foregroundStyle(.tint)
-                    .buttonStyle(.borderless)
-            } else {
-                Text(name)
-                    .font(.title3)
-                    .foregroundStyle(.tint)
+            Group {
+                if let artist {
+                    Button(name) { artistToShow = artist }
+                        .buttonStyle(.borderless)
+                } else {
+                    Text(name)
+                }
             }
+            .font(.title3)
+            .foregroundStyle(palette == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.72)))
+            .multilineTextAlignment(.center)
         }
     }
 
-    /// "JAZZ · 1959", like Apple Music.
-    private func genreYearLine(_ details: PlexMetadata?) -> String? {
-        let genre = (details?.genres ?? album.genres)?.first?.tag
-        let year = (details?.year ?? album.year).map(String.init)
-        let parts = [genre?.uppercased(), year].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// "Jazz · 1959 · ⌇ Hi-Res Lossless", like Apple Music.
+    private func infoLine(_ page: Page) -> some View {
+        let genre = (page.details?.genres ?? album.genres)?.first?.tag
+        let year = (page.details?.year ?? album.year).map(String.init)
+        let parts = [genre, year].compactMap(\.self)
+        let quality = page.quality?.isLossless == true ? page.quality : nil
+        return HStack(spacing: 5) {
+            if !parts.isEmpty {
+                Text(parts.joined(separator: " · "))
+            }
+            if let quality {
+                if !parts.isEmpty { Text("·") }
+                Image(systemName: "waveform")
+                Text(quality.isHiRes ? "Hi-Res Lossless" : "Lossless")
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    // MARK: Tracks
+
+    private func trackRow(_ track: PlexMetadata, in tracks: [PlexMetadata]) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                player.play(tracks, startingAt: tracks.firstIndex(of: track) ?? 0)
+            } label: {
+                TrackRow(track: track, showsDuration: false)
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                PlaybackMenu(item: track)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 36)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("More"))
+        }
+        .playbackContextMenu(for: track)
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(.primary.opacity(0.15))
     }
 
     // MARK: Footer
@@ -147,6 +192,9 @@ struct AlbumDetailView: View {
                 Text(date, format: .dateTime.day().month(.wide).year())
             }
             Text("\(page.tracks.count) songs, \(minutes) minutes")
+            if let quality = page.quality {
+                Text([quality.codec.uppercased(), quality.detailText].compactMap(\.self).joined(separator: " · "))
+            }
             if let studio = page.details?.studio {
                 Text(studio)
             }
@@ -154,6 +202,7 @@ struct AlbumDetailView: View {
         .font(.footnote)
         .foregroundStyle(.secondary)
         .padding(.top, 8)
+        .padding(.bottom, 24)
     }
 
     private func releaseDate(_ details: PlexMetadata?) -> Date? {
