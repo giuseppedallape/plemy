@@ -44,7 +44,7 @@ struct AlbumDetailView: View {
                 ForEach(discs.keys.sorted(), id: \.self) { disc in
                     Section {
                         ForEach(discs[disc] ?? []) { track in
-                            trackRow(track, in: page.tracks)
+                            TrackListRow(track: track, tracks: page.tracks)
                         }
                     } header: {
                         if discs.count > 1 {
@@ -207,34 +207,6 @@ struct AlbumDetailView: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-    }
-
-    // MARK: Tracks
-
-    private func trackRow(_ track: PlexMetadata, in tracks: [PlexMetadata]) -> some View {
-        HStack(spacing: 4) {
-            Button {
-                player.play(tracks, startingAt: tracks.firstIndex(of: track) ?? 0)
-            } label: {
-                TrackRow(track: track, showsDuration: false)
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-                PlaybackMenu(item: track)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 36)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("More"))
-        }
-        .playbackContextMenu(for: track)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(.primary.opacity(0.15))
     }
 
     // MARK: Footer

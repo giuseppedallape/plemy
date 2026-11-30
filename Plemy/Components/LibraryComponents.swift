@@ -183,6 +183,42 @@ struct PlayShuffleButtons: View {
     }
 }
 
+/// A track in an album or playlist page: tap to play the list from it, "…" for the
+/// playback actions. Clear background, for pages tinted by their cover.
+struct TrackListRow: View {
+    @Environment(PlayerModel.self) private var player
+
+    let track: PlexMetadata
+    let tracks: [PlexMetadata]
+    var showsArtwork = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                player.play(tracks, startingAt: tracks.firstIndex(of: track) ?? 0)
+            } label: {
+                TrackRow(track: track, showsArtwork: showsArtwork, showsDuration: false)
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                PlaybackMenu(item: track)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 36)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("More"))
+        }
+        .playbackContextMenu(for: track)
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(.primary.opacity(0.15))
+    }
+}
+
 /// Apple Music's page header buttons: a round glass button…
 struct RoundGlassButton: View {
     let title: LocalizedStringKey

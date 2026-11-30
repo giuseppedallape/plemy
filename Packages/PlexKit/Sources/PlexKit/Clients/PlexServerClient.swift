@@ -67,11 +67,38 @@ public struct PlexServerClient: Sendable {
         try await container("/library/sections").directories.filter(\.isMusic)
     }
 
-    public func artists(in section: PlexLibrarySection) async throws -> [PlexMetadata] {
+    public func artists(in section: PlexLibrarySection, sort: String = "titleSort", limit: Int? = nil) async throws -> [PlexMetadata] {
         try await container("/library/sections/\(section.key)/all", query: [
             URLQueryItem(name: "type", value: String(PlexMetadataKind.artist.rawValue)),
-            URLQueryItem(name: "sort", value: "titleSort"),
-        ]).metadata
+            URLQueryItem(name: "sort", value: sort),
+        ] + Self.page(start: 0, size: limit)).metadata
+    }
+
+    /// Most played artists first (only those played at least once).
+    public func topArtists(in section: PlexLibrarySection, limit: Int = 15) async throws -> [PlexMetadata] {
+        try await container("/library/sections/\(section.key)/all", query: [
+            URLQueryItem(name: "type", value: String(PlexMetadataKind.artist.rawValue)),
+            URLQueryItem(name: "viewCount>>", value: "0"),
+            URLQueryItem(name: "sort", value: "viewCount:desc"),
+        ] + Self.page(start: 0, size: limit)).metadata
+    }
+
+    /// Five-star tracks (Plemy's favourites), most recently starred first.
+    public func favoriteTracks(in section: PlexLibrarySection, limit: Int = 40) async throws -> [PlexMetadata] {
+        try await container("/library/sections/\(section.key)/all", query: [
+            URLQueryItem(name: "type", value: String(PlexMetadataKind.track.rawValue)),
+            URLQueryItem(name: "userRating>>", value: "9"),
+            URLQueryItem(name: "sort", value: "lastRatedAt:desc"),
+        ] + Self.page(start: 0, size: limit)).metadata
+    }
+
+    /// Albums played before but not for the longest time.
+    public func rediscoverAlbums(in section: PlexLibrarySection, limit: Int = 20) async throws -> [PlexMetadata] {
+        try await container("/library/sections/\(section.key)/all", query: [
+            URLQueryItem(name: "type", value: String(PlexMetadataKind.album.rawValue)),
+            URLQueryItem(name: "viewCount>>", value: "0"),
+            URLQueryItem(name: "sort", value: "lastViewedAt:asc"),
+        ] + Self.page(start: 0, size: limit)).metadata
     }
 
     public func albums(

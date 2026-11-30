@@ -428,6 +428,16 @@
         }
       }
     },
+    "Continue Listening" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua ad ascoltare"
+          }
+        }
+      }
+    },
     "Controls" : {
       "localizations" : {
         "it" : {
@@ -568,6 +578,16 @@
         }
       }
     },
+    "Favorites" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preferiti"
+          }
+        }
+      }
+    },
     "Find artists, albums, songs and playlists." : {
       "localizations" : {
         "it" : {
@@ -674,6 +694,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nome"
+          }
+        }
+      }
+    },
+    "New in Your Library" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo nella tua libreria"
           }
         }
       }
@@ -1414,6 +1444,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La sessione Plex è scaduta. Accedi di nuovo."
+          }
+        }
+      }
+    },
+    "Your Top Artists" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi artisti più ascoltati"
           }
         }
       }
