@@ -59,7 +59,7 @@ struct AlbumDetailView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             } else {
-                loadingRow
+                LoadingSection(error: loadError) { await reload() }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -82,26 +82,6 @@ struct AlbumDetailView: View {
             }
             // The artist is one tap away: have its photo and colours ready.
             _ = await PaletteCache.shared.palette(for: album.parentThumb, library: library)
-        }
-    }
-
-    @ViewBuilder
-    private var loadingRow: some View {
-        if let loadError {
-            VStack(spacing: 10) {
-                Text(loadError)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Retry") { Task { await reload() } }
-                    .buttonStyle(.bordered)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
-        } else {
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
         }
     }
 

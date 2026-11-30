@@ -74,23 +74,9 @@ struct PlaylistDetailView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             } else {
-                Group {
-                    if let loadError {
-                        VStack(spacing: 10) {
-                            Text(loadError)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Button("Retry") { Task { await load() } }
-                                .buttonStyle(.bordered)
-                        }
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                LoadingSection(error: loadError) { await load() }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)

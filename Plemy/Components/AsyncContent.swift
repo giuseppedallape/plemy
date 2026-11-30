@@ -51,3 +51,29 @@ struct AsyncContent<Value, Content: View>: View {
         }
     }
 }
+
+/// The part of a page still loading below a header that's already shown: a spinner, or
+/// the error with Retry.
+struct LoadingSection: View {
+    let error: String?
+    let retry: () async -> Void
+
+    var body: some View {
+        Group {
+            if let error {
+                VStack(spacing: 10) {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Retry") { Task { await retry() } }
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+}

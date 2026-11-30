@@ -58,7 +58,7 @@ struct ArtistDetailView: View {
                         about(summary)
                     }
                 } else {
-                    loadingState
+                    LoadingSection(error: loadError) { await reload() }
                 }
             }
             .padding(.bottom, 32)
@@ -93,26 +93,6 @@ struct ArtistDetailView: View {
     /// From the loaded details, or the artist we were given when it carries one.
     private var summary: String? {
         page?.summary ?? artist.summary.flatMap { $0.isEmpty ? nil : $0 }
-    }
-
-    @ViewBuilder
-    private var loadingState: some View {
-        Group {
-            if let loadError {
-                VStack(spacing: 10) {
-                    Text(loadError)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("Retry") { Task { await reload() } }
-                        .buttonStyle(.bordered)
-                }
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
     }
 
     private func reload() async {
