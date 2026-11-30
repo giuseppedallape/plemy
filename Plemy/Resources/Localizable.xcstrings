@@ -648,6 +648,16 @@
         }
       }
     },
+    "Lyrics" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testi"
+          }
+        }
+      }
+    },
     "More" : {
       "localizations" : {
         "it" : {
@@ -704,6 +714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nessun server trovato"
+          }
+        }
+      }
+    },
+    "No lyrics for this song" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun testo per questo brano"
           }
         }
       }
@@ -1118,6 +1138,16 @@
         }
       }
     },
+    "Show Original" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra originale"
+          }
+        }
+      }
+    },
     "Shuffle" : {
       "localizations" : {
         "it" : {
@@ -1294,6 +1324,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top brani"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduci"
+          }
+        }
+      }
+    },
+    "Translate Lyrics" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduci testi"
           }
         }
       }

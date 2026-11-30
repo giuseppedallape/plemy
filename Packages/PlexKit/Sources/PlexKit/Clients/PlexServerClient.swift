@@ -140,6 +140,16 @@ public struct PlexServerClient: Sendable {
         try await container("/library/metadata/\(ratingKey)").metadata.first
     }
 
+    // MARK: Raw
+
+    /// Any server path, as raw bytes (lyrics come as text, not as a MediaContainer).
+    public func rawData(_ path: String, query: [URLQueryItem] = [], accept: String? = nil) async throws -> Data {
+        var headers = client.headers(token: token)
+        if let accept { headers["Accept"] = accept }
+        let request = HTTPClient.request(try url(path, query: query), headers: headers)
+        return try await http.data(for: request)
+    }
+
     // MARK: Ratings
 
     /// Sets an item's star rating, 0…5 (Plex stores 0…10); `nil` clears it.

@@ -206,7 +206,15 @@ public struct PlexPart: Codable, Sendable, Hashable {
 
 /// One stream inside a file. Audio streams have `streamType == 2`.
 public struct PlexStream: Codable, Sendable, Hashable {
+    public let id: Int?
+    /// Lyrics: where to fetch them, e.g. `/library/streams/123`.
+    public let key: String?
+    /// 1 video, 2 audio, 3 subtitles, 4 lyrics.
     public let streamType: Int?
+    /// Lyrics: "lrc" (timed) or "txt".
+    public let format: String?
+    /// Lyrics: who supplied them (an agent, or a sidecar/embedded file).
+    public let provider: String?
     public let codec: String?
     public let channels: Int?
     public let bitDepth: Int?

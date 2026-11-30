@@ -1,5 +1,6 @@
 import SwiftUI
 import PlexKit
+import Translation
 
 /// An artist, Apple Music style: a full-bleed photo fading into the page colour, the name
 /// over it, then popular songs, the latest release, the albums and the biography.
@@ -67,7 +68,7 @@ struct ArtistDetailView: View {
         .scrollEdgeEffectHidden(!showsTitle, for: .top)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .sheet(isPresented: $showsAbout) {
-            AboutArtistSheet(name: artist.title, summary: summary ?? "", details: page?.details, palette: palette ?? .neutral)
+            AboutArtistSheet(artistKey: artist.ratingKey, name: artist.title, summary: summary ?? "", details: page?.details, palette: palette ?? .neutral)
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -366,14 +367,28 @@ struct ArtistDetailView: View {
 }
 
 /// The full biography, with genres when Plex has them, in the artist page's colours.
+/// Plex writes biographies in English: a button translates them on the device.
 private struct AboutArtistSheet: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+
+    let artistKey: String
     let name: String
     let summary: String
     let details: PlexMetadata?
     /// Set explicitly: the sheet would otherwise inherit the page's light text but get
     /// the system's light background once pulled up, and the text would vanish.
     let palette: ArtworkPalette
-    @Environment(\.dismiss) private var dismiss
+
+    @State private var sourceLanguage: Locale.Language?
+    @State private var translation: String?
+    @State private var showsTranslation = false
+    @State private var translationConfig: TranslationSession.Configuration?
+
+    private var cacheKey: String { "bio-\(artistKey)" }
+    private var paragraphs: [String] {
+        summary.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 
     var body: some View {
         NavigationStack {
@@ -384,18 +399,48 @@ private struct AboutArtistSheet: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                    Text(summary)
+                    if showsTranslation, translation == nil {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    }
+                    Text(showsTranslation ? (translation ?? summary) : summary)
                         .textSelection(.enabled)
+                        .opacity(showsTranslation && translation == nil ? 0.4 : 1)
+                        .contentTransition(.opacity)
                 }
                 .padding()
             }
             .navigationTitle(name)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
+                if sourceLanguage != nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.3)) { showsTranslation.toggle() }
+                            if showsTranslation, translation == nil, let sourceLanguage {
+                                translationConfig = .init(source: sourceLanguage, target: TranslationSupport.target)
+                            }
+                        } label: {
+                            Label(showsTranslation ? "Show Original" : "Translate", systemImage: "translate")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .close) { dismiss() }
                 }
             }
+        }
+        .task {
+            if let cached = library.translations[cacheKey]?[0] { translation = cached }
+            sourceLanguage = await TranslationSupport.sourceLanguage(of: summary)
+        }
+        .translationTask(translationConfig) { session in
+            let pieces = Dictionary(uniqueKeysWithValues: paragraphs.enumerated().map { ($0.offset, $0.element) })
+            let translated = await TranslationSupport.translate(pieces, with: session)
+            guard !translated.isEmpty else { return }
+            let text = pieces.keys.sorted().map { translated[$0] ?? pieces[$0] ?? "" }.joined(separator: "\n\n")
+            library.translations[cacheKey] = [0: text]
+            withAnimation(.easeInOut(duration: 0.3)) { translation = text }
         }
         .environment(\.colorScheme, palette.isLight ? .light : .dark)
         .tint(palette.isLight ? Color.black : Color.white)

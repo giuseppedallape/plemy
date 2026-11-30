@@ -9,6 +9,10 @@ final class Library {
     let connection: PlexConnection
 
     @ObservationIgnored var qualityCache: [String: AudioQuality] = [:]
+    @ObservationIgnored var lyricsCache: [String: Lyrics] = [:]
+    @ObservationIgnored var noLyrics: Set<String> = []
+    /// Translations already made (lyrics by track key, biographies by artist key).
+    @ObservationIgnored var translations: [String: [Int: String]] = [:]
     /// Favourites changed in this session (the items we hold keep the old rating).
     private var favoriteOverrides: [String: Bool] = [:]
 
