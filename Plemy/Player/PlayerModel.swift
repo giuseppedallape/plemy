@@ -53,6 +53,10 @@ final class PlayerModel {
 
     /// Exposed for AirPlay route pickers.
     @ObservationIgnored let avPlayer = AVQueuePlayer()
+    /// Watches each item's loading, to catch the ones that fail (see `itemFailed`).
+    @ObservationIgnored private var statusObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    /// Reload attempts per queue entry after a failed load.
+    @ObservationIgnored private var loadRetries: [UUID: Int] = [:]
 
     // MARK: Internals
 
@@ -108,6 +112,7 @@ final class PlayerModel {
     /// Replaces the queue and starts playing.
     func play(_ tracks: [PlexMetadata], startingAt index: Int = 0, shuffled: Bool = false) {
         guard !tracks.isEmpty else { return }
+        loadRetries = [:]
         let entries = tracks.map(QueueEntry.init)
         if shuffled {
             originalOrder = entries
@@ -318,6 +323,7 @@ final class PlayerModel {
     private func startFresh(at id: UUID) {
         avPlayer.removeAllItems()
         itemEntries = [:]
+        statusObservations = [:]
         endedItems = []
         currentID = id
         elapsed = 0
@@ -392,8 +398,54 @@ final class PlayerModel {
             : AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
         itemEntries[ObjectIdentifier(item)] = entry.id
+        statusObservations[ObjectIdentifier(item)] = item.observe(\.status) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            Task { @MainActor in self?.itemFailed(item) }
+        }
         attachNowPlayingMetadata(to: item, track: entry.track)
         return item
+    }
+
+    /// An item that can't load. AVQueuePlayer drops it silently and plays the next one,
+    /// which would leave the old track's title on screen. Typical cause: starting a new
+    /// queue cancels the previous stream, and the next request lands on that dying
+    /// connection to the server (NSURLErrorNetworkConnectionLost, seen on device).
+    /// So: reload it, twice at most, then skip to the next track for real.
+    private func itemFailed(_ item: AVPlayerItem) {
+        let key = ObjectIdentifier(item)
+        statusObservations[key] = nil
+        guard let entryID = itemEntries[key] else { return }
+        let attempts = loadRetries[entryID, default: 0]
+
+        guard entryID == currentID else {
+            // The buffered next track: drop it and buffer it again.
+            avPlayer.remove(item)
+            itemEntries[key] = nil
+            if attempts < 2 {
+                loadRetries[entryID] = attempts + 1
+                syncBuffer()
+            }
+            return
+        }
+
+        if attempts < 2 {
+            loadRetries[entryID] = attempts + 1
+            let position = elapsed
+            // Silence the next track the queue player has jumped to meanwhile.
+            avPlayer.pause()
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard currentID == entryID else { return }
+                startFresh(at: entryID)
+                if position > 1 { seek(to: position) }
+            }
+        } else if let next = autoNextID {
+            loadRetries[entryID] = nil
+            startFresh(at: next)
+        } else {
+            loadRetries[entryID] = nil
+            pause()
+        }
     }
 
     private func itemDidFinish(_ finished: ObjectIdentifier?) {
