@@ -11,10 +11,10 @@ struct PlaylistsView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
                     ForEach(playlists) { playlist in
-                        NavigationLink(value: playlist) {
+                        PlexLink(item: playlist, context: "playlists") {
                             VStack(alignment: .leading, spacing: 6) {
                                 ArtworkView(path: playlist.artworkPath, size: 180)
-                                    .zoomSource(playlist.ratingKey)
+                                    .zoomSourceHere()
                                 Text(playlist.title)
                                     .font(.subheadline)
                                     .lineLimit(1)

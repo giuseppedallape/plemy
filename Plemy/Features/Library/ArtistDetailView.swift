@@ -241,11 +241,11 @@ struct ArtistDetailView: View {
     private func latestRelease(_ album: PlexMetadata) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Latest Release")
-            NavigationLink(value: album) {
+            PlexLink(item: album, context: "latestRelease") {
                 HStack(spacing: 14) {
                     ArtworkView(path: album.artworkPath, size: 110, cornerRadius: 8)
                         .frame(width: 110)
-                        .zoomSource(album.ratingKey)
+                        .zoomSourceHere()
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                     VStack(alignment: .leading, spacing: 3) {
                         if let date = releaseDate(album) {
@@ -281,7 +281,7 @@ struct ArtistDetailView: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(albums) { album in
-                        NavigationLink(value: album) {
+                        PlexLink(item: album, context: "artistAlbums") {
                             AlbumCard(album: album, showsArtist: false)
                                 .frame(width: 160)
                         }

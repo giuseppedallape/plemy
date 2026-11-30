@@ -21,19 +21,19 @@ struct HomeView: View {
                     FeaturedCarousel(items: featured)
                 }
                 if !recentlyPlayed.isEmpty {
-                    AlbumShelf(title: "Recently Played", albums: recentlyPlayed)
+                    AlbumShelf(title: "Recently Played", context: "recentlyPlayed", albums: recentlyPlayed)
                 }
                 if !favorites.isEmpty {
                     FavoriteSongsShelf(tracks: favorites)
                 }
                 if !recentlyAdded.isEmpty {
-                    AlbumShelf(title: "Recently Added", albums: recentlyAdded)
+                    AlbumShelf(title: "Recently Added", context: "recentlyAdded", albums: recentlyAdded)
                 }
                 if !topArtists.isEmpty {
                     ArtistShelf(title: "Your Top Artists", artists: topArtists)
                 }
                 if !rediscover.isEmpty {
-                    AlbumShelf(title: "Rediscover", albums: rediscover)
+                    AlbumShelf(title: "Rediscover", context: "rediscover", albums: rediscover)
                 }
             }
             .padding(.vertical)

@@ -6,19 +6,28 @@ import PlexKit
 extension View {
     /// Routes any `PlexMetadata` navigation value to its detail screen.
     func plexDestinations() -> some View {
-        navigationDestination(for: PlexMetadata.self) { item in
-            Group {
-                switch item.kind {
-                case .artist: ArtistDetailView(artist: item)
-                case .playlist: PlaylistDetailView(playlist: item)
-                default: AlbumDetailView(album: item)
-                }
-            }
-            .zoomDestination(item.ratingKey)
+        navigationDestination(for: PlexPage.self) { page in
+            PlexDetail(item: page.item)
+                .zoomDestination(page.zoomID)
+        }
+        .navigationDestination(for: PlexMetadata.self) { item in
+            PlexDetail(item: item)
         }
         .navigationDestination(for: ArtistPage.self) { page in
             ArtistDetailView(artist: page.artist, fallbackArtwork: page.fallbackArtwork)
-                .zoomDestination(page.artist.ratingKey)
+        }
+    }
+}
+
+/// The page for an artist, playlist or album.
+private struct PlexDetail: View {
+    let item: PlexMetadata
+
+    var body: some View {
+        switch item.kind {
+        case .artist: ArtistDetailView(artist: item)
+        case .playlist: PlaylistDetailView(playlist: item)
+        default: AlbumDetailView(album: item)
         }
     }
 }
@@ -32,7 +41,7 @@ struct AlbumCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(path: album.artworkPath, size: 180)
-                .zoomSource(album.ratingKey)
+                .zoomSourceHere()
             VStack(alignment: .leading, spacing: 1) {
                 Text(album.title)
                     .font(.subheadline)
@@ -56,6 +65,8 @@ struct AlbumCard: View {
 /// A titled horizontal row of albums, like Apple Music's Home shelves.
 struct AlbumShelf: View {
     let title: LocalizedStringKey
+    /// Unique on the screen: where pages zoom out of (see `PlexLink`).
+    let context: String
     let albums: [PlexMetadata]
 
     var body: some View {
@@ -66,7 +77,7 @@ struct AlbumShelf: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(albums) { album in
-                        NavigationLink(value: album) {
+                        PlexLink(item: album, context: context) {
                             AlbumCard(album: album)
                                 .frame(width: 160)
                         }
@@ -86,11 +97,12 @@ struct AlbumShelf: View {
 struct AlbumGrid: View {
     let albums: [PlexMetadata]
     var showsArtist = true
+    var context = "grid"
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
             ForEach(albums) { album in
-                NavigationLink(value: album) {
+                PlexLink(item: album, context: context) {
                     AlbumCard(album: album, showsArtist: showsArtist)
                 }
                 .buttonStyle(.pressableCard)

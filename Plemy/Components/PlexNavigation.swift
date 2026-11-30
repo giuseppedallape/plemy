@@ -5,14 +5,17 @@ import PlexKit
 /// in the order they were opened (mixing value links with item destinations doesn't).
 struct PlexStack<Root: View>: View {
     @State private var path = NavigationPath()
+    /// Shared by the covers (sources) and the pages that zoom out of them. Set on the
+    /// stack itself so pushed pages see it too, not only the root.
+    @Namespace private var zoomNamespace
     @ViewBuilder let root: () -> Root
 
     var body: some View {
         NavigationStack(path: $path) {
             root()
                 .plexDestinations()
-                .zoomRoot()
         }
+        .environment(\.zoomNamespace, zoomNamespace)
         .environment(\.openPage, OpenPage { path.append($0) })
     }
 }

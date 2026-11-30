@@ -18,7 +18,7 @@ struct FeaturedCarousel: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 14) {
                 ForEach(items) { item in
-                    NavigationLink(value: item.album) {
+                    PlexLink(item: item.album, context: "featured") {
                         FeaturedCard(item: item)
                     }
                     .buttonStyle(.pressableCard)
@@ -49,7 +49,7 @@ private struct FeaturedCard: View {
         let shown = palette ?? .neutral
         VStack(alignment: .leading, spacing: 0) {
             ArtworkView(path: item.album.artworkPath, size: 420, cornerRadius: 0, showsBorder: false)
-                .zoomSource(item.album.ratingKey)
+                .zoomSourceHere()
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.caption)
                     .font(.caption.weight(.bold))
@@ -143,11 +143,11 @@ struct ArtistShelf: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(artists) { artist in
-                        NavigationLink(value: artist) {
+                        PlexLink(item: artist, context: "topArtists") {
                             VStack(spacing: 8) {
                                 ArtworkView(path: artist.thumb, size: 120, isCircle: true)
                                     .frame(width: 120)
-                                    .zoomSource(artist.ratingKey)
+                                    .zoomSourceHere()
                                 Text(artist.title)
                                     .font(.subheadline)
                                     .lineLimit(2)

@@ -23,7 +23,7 @@ struct SearchView: View {
                             .buttonStyle(.plain)
                             .playbackContextMenu(for: item)
                         } else {
-                            NavigationLink(value: item) {
+                            PlexLink(item: item, context: "search-\(hub.title)") {
                                 SearchResultRow(item: item)
                             }
                             .playbackContextMenu(for: item)
@@ -70,7 +70,7 @@ private struct SearchResultRow: View {
     var body: some View {
         HStack(spacing: 12) {
             ArtworkView(path: item.artworkPath, size: 48, cornerRadius: 4, isCircle: item.kind == .artist)
-                .zoomSource(item.ratingKey)
+                .zoomSourceHere()
                 .frame(width: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)

@@ -26,7 +26,7 @@ struct LibraryView: View {
                         .font(.title2.bold())
                         .padding(.horizontal)
                         .padding(.bottom, 12)
-                    AlbumGrid(albums: recentlyAdded)
+                    AlbumGrid(albums: recentlyAdded, context: "libraryRecent")
                 }
             }
             .padding(.bottom)
@@ -79,7 +79,7 @@ struct AlbumsView: View {
             try await library.server.albums(in: library.section)
         } content: { albums in
             ScrollView {
-                AlbumGrid(albums: albums)
+                AlbumGrid(albums: albums, context: "albums")
                     .padding(.vertical)
             }
         }
@@ -98,11 +98,11 @@ struct ArtistsView: View {
                 ForEach(Self.grouped(artists), id: \.letter) { group in
                     Section(group.letter) {
                         ForEach(group.artists) { artist in
-                            NavigationLink(value: artist) {
+                            PlexLink(item: artist, context: "artists") {
                                 HStack(spacing: 12) {
                                     ArtworkView(path: artist.thumb, size: 44, isCircle: true)
                                         .frame(width: 44)
-                                        .zoomSource(artist.ratingKey)
+                                        .zoomSourceHere()
                                     Text(artist.title)
                                 }
                             }
