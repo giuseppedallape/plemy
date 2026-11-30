@@ -67,7 +67,7 @@ struct ArtistDetailView: View {
         .scrollEdgeEffectHidden(!showsTitle, for: .top)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .sheet(isPresented: $showsAbout) {
-            AboutArtistSheet(name: artist.title, summary: summary ?? "", details: page?.details)
+            AboutArtistSheet(name: artist.title, summary: summary ?? "", details: page?.details, palette: palette ?? .neutral)
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -365,11 +365,14 @@ struct ArtistDetailView: View {
     }
 }
 
-/// The full biography, with genres and country when Plex has them.
+/// The full biography, with genres when Plex has them, in the artist page's colours.
 private struct AboutArtistSheet: View {
     let name: String
     let summary: String
     let details: PlexMetadata?
+    /// Set explicitly: the sheet would otherwise inherit the page's light text but get
+    /// the system's light background once pulled up, and the text would vanish.
+    let palette: ArtworkPalette
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -394,6 +397,9 @@ private struct AboutArtistSheet: View {
                 }
             }
         }
+        .environment(\.colorScheme, palette.isLight ? .light : .dark)
+        .tint(palette.isLight ? Color.black : Color.white)
+        .presentationBackground(palette.backgroundColor)
         .presentationDetents([.medium, .large])
     }
 }
