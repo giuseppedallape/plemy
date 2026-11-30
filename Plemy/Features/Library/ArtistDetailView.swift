@@ -13,10 +13,12 @@ struct ArtistDetailView: View {
     @State private var showsAbout = false
     /// The name moves to the bar once the photo has scrolled away.
     @State private var showsTitle = false
+    @State private var page: Page?
+    @State private var loadError: String?
 
     init(artist: PlexMetadata) {
         self.artist = artist
-        _palette = State(initialValue: PaletteCache.shared.cached(artist.thumb))
+        _palette = State(initialValue: PaletteCache.shared.immediate(artist.thumb))
     }
 
     private struct Page {
@@ -31,12 +33,12 @@ struct ArtistDetailView: View {
     }
 
     var body: some View {
-        AsyncContent {
-            try await load()
-        } content: { page in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    hero(page)
+        // Photo, name and buttons come from the artist we already have: the page appears
+        // whole at once, and the sections fade in below when they arrive.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                hero
+                if let page {
                     if !page.popular.isEmpty {
                         popularSongs(page.popular)
                     }
@@ -50,14 +52,17 @@ struct ArtistDetailView: View {
                     if let summary = page.summary {
                         about(summary)
                     }
+                } else {
+                    loadingState
                 }
-                .padding(.bottom, 32)
             }
-            .ignoresSafeArea(edges: .top)
-            .scrollEdgeEffectHidden(!showsTitle, for: .top)
-            .sheet(isPresented: $showsAbout) {
-                AboutArtistSheet(name: artist.title, summary: page.summary ?? "", details: page.details)
-            }
+            .padding(.bottom, 32)
+            .animation(.easeOut(duration: 0.3), value: page == nil)
+        }
+        .ignoresSafeArea(edges: .top)
+        .scrollEdgeEffectHidden(!showsTitle, for: .top)
+        .sheet(isPresented: $showsAbout) {
+            AboutArtistSheet(name: artist.title, summary: summary ?? "", details: page?.details)
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -70,8 +75,45 @@ struct ArtistDetailView: View {
         .playbackToolbarMenu(for: artist)
         .artworkTinted(palette, solidBar: false)
         .task {
+            if page == nil { await reload() }
+        }
+        .task {
             guard palette == nil else { return }
             palette = await PaletteCache.shared.palette(for: artist.thumb, library: library)
+        }
+    }
+
+    /// From the loaded details, or the artist we were given when it carries one.
+    private var summary: String? {
+        page?.summary ?? artist.summary.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    @ViewBuilder
+    private var loadingState: some View {
+        Group {
+            if let loadError {
+                VStack(spacing: 10) {
+                    Text(loadError)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Retry") { Task { await reload() } }
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+
+    private func reload() async {
+        loadError = nil
+        do {
+            page = try await load()
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 
@@ -87,9 +129,9 @@ struct ArtistDetailView: View {
 
     // MARK: Hero
 
-    private func hero(_ page: Page) -> some View {
+    private var hero: some View {
         VStack(spacing: 18) {
-            ArtworkView(path: artist.thumb ?? page.albums.first?.artworkPath, size: 440, cornerRadius: 0, showsBorder: false)
+            ArtworkView(path: artist.thumb ?? page?.albums.first?.artworkPath, size: 440, cornerRadius: 0, showsBorder: false)
                 .frame(maxWidth: .infinity)
                 // Pull down: the photo stretches instead of leaving a gap.
                 .visualEffect { content, proxy in
@@ -121,19 +163,19 @@ struct ArtistDetailView: View {
                 } action: { scrolledPast in
                     withAnimation(.easeInOut(duration: 0.2)) { showsTitle = scrolledPast }
                 }
-            heroButtons(page)
+            heroButtons
         }
     }
 
     private var pageColor: Color { palette?.backgroundColor ?? Color(white: 0.12) }
 
-    private func heroButtons(_ page: Page) -> some View {
+    private var heroButtons: some View {
         HStack(spacing: 28) {
             RoundGlassButton(title: "About", systemImage: "info", diameter: 54) {
                 showsAbout = true
             }
-            .disabled(page.summary == nil)
-            .opacity(page.summary == nil ? 0.5 : 1)
+            .disabled(summary == nil)
+            .opacity(summary == nil ? 0.5 : 1)
 
             Button {
                 playAll(shuffled: false)
@@ -211,6 +253,7 @@ struct ArtistDetailView: View {
                 HStack(spacing: 14) {
                     ArtworkView(path: album.artworkPath, size: 110, cornerRadius: 8)
                         .frame(width: 110)
+                        .zoomSource(album.ratingKey)
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                     VStack(alignment: .leading, spacing: 3) {
                         if let date = releaseDate(album) {

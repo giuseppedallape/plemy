@@ -24,13 +24,42 @@ final class ImageCache {
 
     private let cache = NSCache<NSURL, PlatformImage>()
     private var inFlight: [URL: Task<PlatformImage?, Never>] = [:]
+    /// The sharpest copy seen of each artwork path, whatever its size: a page opening
+    /// on a cover already shown small starts from it while the large one loads.
+    private let byPath = NSCache<NSString, Sized>()
+
+    private final class Sized {
+        let image: PlatformImage
+        let pixels: CGFloat
+        init(_ image: PlatformImage, pixels: CGFloat) {
+            self.image = image
+            self.pixels = pixels
+        }
+    }
 
     private init() {
         cache.countLimit = 400
+        byPath.countLimit = 400
     }
 
     func cached(_ url: URL) -> PlatformImage? {
         cache.object(forKey: url as NSURL)
+    }
+
+    func anySize(for path: String?) -> PlatformImage? {
+        guard let path else { return nil }
+        return byPath.object(forKey: path as NSString)?.image
+    }
+
+    func remember(_ image: PlatformImage, for path: String?) {
+        guard let path else { return }
+        #if canImport(UIKit)
+        let pixels = image.size.width * image.scale
+        #else
+        let pixels = image.size.width
+        #endif
+        if let known = byPath.object(forKey: path as NSString), known.pixels >= pixels { return }
+        byPath.setObject(Sized(image, pixels: pixels), forKey: path as NSString)
     }
 
     /// Loads once per URL: concurrent requests for the same image share one download.

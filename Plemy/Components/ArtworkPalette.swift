@@ -166,14 +166,38 @@ final class PaletteCache {
         path.flatMap { palettes[$0] }
     }
 
+    /// For a page about to open: the palette if known, else computed right away from any
+    /// copy of the cover already in memory (a 12×12 sample, well under a millisecond).
+    func immediate(_ path: String?) -> ArtworkPalette? {
+        guard let path else { return nil }
+        if let palette = palettes[path] { return palette }
+        guard let cgImage = ImageCache.shared.anySize(for: path)?.cgImageForPalette,
+              let palette = ArtworkPalette(image: cgImage) else { return nil }
+        palettes[path] = palette
+        return palette
+    }
+
+    /// Computed in the background from a cover just shown, ready for when it's opened.
+    func learn(_ path: String?, from image: PlatformImage) {
+        guard let path, palettes[path] == nil, inFlight[path] == nil,
+              let cgImage = image.cgImageForPalette else { return }
+        let task = Task { await Self.compute(cgImage) }
+        inFlight[path] = task
+        Task {
+            let palette = await task.value
+            inFlight[path] = nil
+            if let palette, palettes[path] == nil { palettes[path] = palette }
+        }
+    }
+
     /// Uses the same image (and cache entry) as a large `ArtworkView` of that path.
     func palette(for path: String?, library: Library?) async -> ArtworkPalette? {
         guard let path else { return nil }
         if let palette = palettes[path] { return palette }
         if let running = inFlight[path] { return await running.value }
         let task = Task { () -> ArtworkPalette? in
-            var image: PlatformImage?
-            if let url = library?.imageURL(path, points: 600) {
+            var image = ImageCache.shared.anySize(for: path)
+            if image == nil, let url = library?.imageURL(path, points: 600) {
                 image = await ImageCache.shared.image(for: url)
             }
             if image == nil, let file = DownloadFiles.existingArtworkFile(for: path) {

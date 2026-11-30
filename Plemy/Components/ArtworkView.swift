@@ -19,6 +19,16 @@ struct ArtworkView: View {
     /// swaps covers instead of flashing the placeholder.
     @State private var image: PlatformImage?
 
+    init(path: String?, size: CGFloat = 200, cornerRadius: CGFloat = 8, isCircle: Bool = false, showsBorder: Bool = true) {
+        self.path = path
+        self.size = size
+        self.cornerRadius = cornerRadius
+        self.isCircle = isCircle
+        self.showsBorder = showsBorder
+        // Any copy already seen (even small) beats a placeholder on the first frame.
+        _image = State(initialValue: ImageCache.shared.anySize(for: path))
+    }
+
     var body: some View {
         let url = library?.imageURL(path, points: size)
         Color.clear
@@ -37,6 +47,7 @@ struct ArtworkView: View {
             .task(id: url?.absoluteString ?? path) {
                 if let url, let cached = ImageCache.shared.cached(url) {
                     image = cached
+                    learn(from: cached)
                     return
                 }
                 var loaded: PlatformImage?
@@ -47,9 +58,20 @@ struct ArtworkView: View {
                 if loaded == nil, let file = DownloadFiles.existingArtworkFile(for: path) {
                     loaded = await ImageCache.shared.image(contentsOf: file)
                 }
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+                guard !Task.isCancelled, let loaded else { return }
+                learn(from: loaded)
+                if image == nil {
+                    withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+                } else {
+                    image = loaded // sharper copy of what's shown: no fade
+                }
             }
+    }
+
+    /// Every cover shown teaches the caches, so its pages open already sharp and coloured.
+    private func learn(from image: PlatformImage) {
+        ImageCache.shared.remember(image, for: path)
+        PaletteCache.shared.learn(path, from: image)
     }
 
     private var shape: AnyShape {

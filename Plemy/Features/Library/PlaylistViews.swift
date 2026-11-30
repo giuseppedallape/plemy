@@ -14,6 +14,7 @@ struct PlaylistsView: View {
                         NavigationLink(value: playlist) {
                             VStack(alignment: .leading, spacing: 6) {
                                 ArtworkView(path: playlist.artworkPath, size: 180)
+                                    .zoomSource(playlist.ratingKey)
                                 Text(playlist.title)
                                     .font(.subheadline)
                                     .lineLimit(1)

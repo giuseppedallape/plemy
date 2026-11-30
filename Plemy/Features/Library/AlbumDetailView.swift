@@ -13,11 +13,13 @@ struct AlbumDetailView: View {
     /// full-width row with a chevron, so the header uses a button + navigationDestination.
     @State private var artistToShow: PlexMetadata?
     @State private var palette: ArtworkPalette?
+    @State private var page: Page?
+    @State private var loadError: String?
 
     init(album: PlexMetadata) {
         self.album = album
         // Seen before: the page opens already in colour.
-        _palette = State(initialValue: PaletteCache.shared.cached(album.artworkPath))
+        _palette = State(initialValue: PaletteCache.shared.immediate(album.artworkPath))
     }
 
     /// Everything the page shows. Only the tracks are required; the rest is best effort.
@@ -29,15 +31,15 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
-        AsyncContent {
-            try await load()
-        } content: { page in
-            List {
-                header(page)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 18, trailing: 20))
-                    .listRowBackground(Color.clear)
+        // The header is built from the album we already have, so the page appears whole
+        // and in colour at once; only the tracks arrive after.
+        List {
+            header
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 18, trailing: 20))
+                .listRowBackground(Color.clear)
 
+            if let page {
                 let discs = Dictionary(grouping: page.tracks) { $0.parentIndex ?? 1 }
                 ForEach(discs.keys.sorted(), id: \.self) { disc in
                     Section {
@@ -56,9 +58,14 @@ struct AlbumDetailView: View {
                 footer(page)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
+            } else {
+                loadingRow
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
-            .listStyle(.plain)
         }
+        .listStyle(.plain)
+        .animation(.easeOut(duration: 0.25), value: page == nil)
         .playbackToolbarMenu(for: album)
         // After the toolbar, so its buttons get the page's colours too.
         .artworkTinted(palette)
@@ -67,8 +74,40 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task {
+            if page == nil { await reload() }
+        }
+        .task {
             guard palette == nil else { return }
             palette = await PaletteCache.shared.palette(for: album.artworkPath, library: library)
+        }
+    }
+
+    @ViewBuilder
+    private var loadingRow: some View {
+        if let loadError {
+            VStack(spacing: 10) {
+                Text(loadError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Retry") { Task { await reload() } }
+                    .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+        }
+    }
+
+    private func reload() async {
+        loadError = nil
+        do {
+            page = try await load()
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 
@@ -86,7 +125,7 @@ struct AlbumDetailView: View {
 
     // MARK: Header
 
-    private func header(_ page: Page) -> some View {
+    private var header: some View {
         VStack(spacing: 16) {
             ArtworkView(path: album.artworkPath, size: 600, cornerRadius: 12)
                 .frame(maxWidth: 270)
@@ -97,19 +136,24 @@ struct AlbumDetailView: View {
                 Text(album.title)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                artistLine(page.artist)
-                infoLine(page)
+                artistLine(page?.artist)
+                infoLine
                     .padding(.top, 3)
             }
 
             HStack(spacing: 18) {
                 RoundGlassButton(title: "Shuffle", systemImage: "shuffle") {
-                    player.play(page.tracks, shuffled: true)
+                    if let page { player.play(page.tracks, shuffled: true) }
                 }
                 PlayCapsuleButton(palette: palette) {
-                    player.play(page.tracks)
+                    if let page { player.play(page.tracks) }
                 }
-                DownloadToolbarButton(tracks: page.tracks, diameter: 50)
+                if let page {
+                    DownloadToolbarButton(tracks: page.tracks, diameter: 50)
+                } else {
+                    RoundGlassButton(title: "Download", systemImage: "arrow.down") {}
+                        .disabled(true)
+                }
             }
             .padding(.top, 4)
         }
@@ -134,11 +178,11 @@ struct AlbumDetailView: View {
     }
 
     /// "Jazz · 1959 · ⌇ Hi-Res Lossless", like Apple Music.
-    private func infoLine(_ page: Page) -> some View {
-        let genre = (page.details?.genres ?? album.genres)?.first?.tag
-        let year = (page.details?.year ?? album.year).map(String.init)
+    private var infoLine: some View {
+        let genre = (page?.details?.genres ?? album.genres)?.first?.tag
+        let year = (page?.details?.year ?? album.year).map(String.init)
         let parts = [genre, year].compactMap(\.self)
-        let quality = page.quality?.isLossless == true ? page.quality : nil
+        let quality = page?.quality?.isLossless == true ? page?.quality : nil
         return HStack(spacing: 5) {
             if !parts.isEmpty {
                 Text(parts.joined(separator: " · "))

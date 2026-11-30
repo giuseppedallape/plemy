@@ -7,11 +7,14 @@ extension View {
     /// Routes any `PlexMetadata` navigation value to its detail screen.
     func plexDestinations() -> some View {
         navigationDestination(for: PlexMetadata.self) { item in
-            switch item.kind {
-            case .artist: ArtistDetailView(artist: item)
-            case .playlist: PlaylistDetailView(playlist: item)
-            default: AlbumDetailView(album: item)
+            Group {
+                switch item.kind {
+                case .artist: ArtistDetailView(artist: item)
+                case .playlist: PlaylistDetailView(playlist: item)
+                default: AlbumDetailView(album: item)
+                }
             }
+            .zoomDestination(item.ratingKey)
         }
     }
 }
@@ -25,6 +28,7 @@ struct AlbumCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(path: album.artworkPath, size: 180)
+                .zoomSource(album.ratingKey)
             VStack(alignment: .leading, spacing: 1) {
                 Text(album.title)
                     .font(.subheadline)

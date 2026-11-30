@@ -103,6 +103,7 @@ struct ArtistsView: View {
                                 HStack(spacing: 12) {
                                     ArtworkView(path: artist.thumb, size: 44, isCircle: true)
                                         .frame(width: 44)
+                                        .zoomSource(artist.ratingKey)
                                     Text(artist.title)
                                 }
                             }
