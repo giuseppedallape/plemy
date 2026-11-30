@@ -23,13 +23,15 @@ struct ElasticBar: View {
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.primary.opacity(0.22))
-                Capsule()
-                    .fill(.primary.opacity(isDragging ? 1 : 0.7))
-                    .frame(width: max(width * shown, isDragging ? 14 : 7))
-            }
+            // The filled part is clipped by the track, so at zero there's nothing (no dot).
+            Capsule()
+                .fill(.primary.opacity(0.22))
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(.primary.opacity(isDragging ? 1 : 0.7))
+                        .frame(width: width * shown)
+                }
+                .clipShape(.capsule)
             .frame(height: isDragging ? 14 : 7)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)

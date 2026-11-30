@@ -1,7 +1,7 @@
 import SwiftUI
 import PlexKit
 
-/// "Lossless" / "Hi-Res Lossless" capsule, like Apple Music. Shows nothing for lossy files.
+/// "⌇ Lossless" / "⌇ Hi-Res Lossless", like Apple Music. Shows nothing for lossy files.
 struct AudioQualityBadge: View {
     let quality: AudioQuality
     /// Adds "24 bit · 96 kHz" next to the label.
@@ -9,37 +9,28 @@ struct AudioQualityBadge: View {
 
     var body: some View {
         if quality.isLossless {
-            HStack(spacing: 6) {
-                HStack(spacing: 3) {
-                    Image(systemName: "waveform")
-                    Text(quality.isHiRes ? "Hi-Res Lossless" : "Lossless")
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(.secondary.opacity(0.7), lineWidth: 1))
-
+            HStack(spacing: 4) {
+                Image(systemName: "waveform")
+                Text(quality.isHiRes ? "Hi-Res Lossless" : "Lossless")
                 if showsDetail, let detail = quality.detailText {
-                    Text(detail)
+                    Text("· \(detail)")
                 }
             }
-            .font(.caption2.weight(.semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
         }
     }
 }
 
-/// Same capsule for a stream converted by the server ("192 kbps").
+/// Same place for a stream converted by the server ("192 kbps").
 struct StreamQualityBadge: View {
     let quality: PlaybackQuality
 
     var body: some View {
         if let bitrate = quality.bitrate {
             Text("\(bitrate) kbps")
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(.secondary.opacity(0.7), lineWidth: 1))
-                .font(.caption2.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
     }

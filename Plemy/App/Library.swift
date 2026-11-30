@@ -9,6 +9,8 @@ final class Library {
     let connection: PlexConnection
 
     @ObservationIgnored var qualityCache: [String: AudioQuality] = [:]
+    /// Favourites changed in this session (the items we hold keep the old rating).
+    private var favoriteOverrides: [String: Bool] = [:]
 
     init(server: PlexServerClient, section: PlexLibrarySection, connection: PlexConnection) {
         self.server = server
@@ -25,5 +27,25 @@ final class Library {
         let pixels = points * 3
         let bucket = [120, 300, 600, 1200].first { CGFloat($0) >= pixels } ?? 1200
         return server.imageURL(for: path, size: bucket)
+    }
+
+    // MARK: Favourites
+
+    /// A favourite is a 5-star rating in Plex, like Plexamp's loved tracks.
+    func isFavorite(_ item: PlexMetadata) -> Bool {
+        favoriteOverrides[item.ratingKey] ?? ((item.userRating ?? 0) >= 10)
+    }
+
+    /// Flips at once; undone if the server refuses.
+    func toggleFavorite(_ item: PlexMetadata) {
+        let favorite = !isFavorite(item)
+        favoriteOverrides[item.ratingKey] = favorite
+        Task {
+            do {
+                try await server.rate(item.ratingKey, stars: favorite ? 5 : nil)
+            } catch {
+                favoriteOverrides[item.ratingKey] = !favorite
+            }
+        }
     }
 }

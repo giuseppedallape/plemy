@@ -20,6 +20,7 @@ struct NowPlayingView: View {
     @State private var nextTaps = 0
     @State private var previousTaps = 0
     @State private var quality: AudioQuality?
+    @State private var palette: ArtworkPalette?
     @Namespace private var namespace
 
     var body: some View {
@@ -32,9 +33,11 @@ struct NowPlayingView: View {
                 case .queue: queueLayout
                 }
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxHeight: .infinity, alignment: .top)
 
-            VStack(spacing: 16) {
+            // Spare height is shared out between the groups, so the cover stays on top
+            // and the controls breathe, like Apple Music.
+            VStack(spacing: 0) {
                 PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
                     if let delivered = player.currentDeliveredQuality, delivered != .original {
                         StreamQualityBadge(quality: delivered)
@@ -46,13 +49,17 @@ struct NowPlayingView: View {
                 } onSeek: {
                     player.seek(to: $0)
                 }
+                Spacer(minLength: 12)
                 controls
+                Spacer(minLength: 12)
                 #if os(iOS)
                 VolumeSlider()
+                Spacer(minLength: 12)
                 #endif
                 bottomBar
             }
-            .frame(maxWidth: 520)
+            .frame(maxWidth: 520, maxHeight: panel == .artwork ? 330 : nil)
+            .fixedSize(horizontal: false, vertical: panel == .queue)
             .padding(.top, 12)
         }
         .padding(.horizontal, 28)
@@ -61,6 +68,14 @@ struct NowPlayingView: View {
         .background { background }
         .environment(\.colorScheme, .dark)
         .offset(y: dragOffset)
+        .task(id: player.current?.artworkPath) {
+            let path = player.current?.artworkPath
+            if let cached = PaletteCache.shared.cached(path) {
+                palette = cached
+            } else if let loaded = await PaletteCache.shared.palette(for: path, library: library) {
+                palette = loaded
+            }
+        }
         .task(id: player.current?.ratingKey) {
             guard let track = player.current else { return }
             let loaded = if let library { await library.audioQuality(of: track) } else { track.audioQuality }
@@ -93,11 +108,12 @@ struct NowPlayingView: View {
                 .shadow(color: .black.opacity(player.isPlaying ? 0.4 : 0.2), radius: player.isPlaying ? 28 : 14, y: 14)
                 .scaleEffect(player.isPlaying ? 1 : 0.8)
                 .animation(.spring(duration: 0.55, bounce: 0.3), value: player.isPlaying)
-                .frame(maxWidth: 520, maxHeight: .infinity)
-                .padding(.top, 12)
-            HStack {
+                .frame(maxWidth: 520)
+                .padding(.top, 10)
+            HStack(spacing: 4) {
                 trackTitles(titleFont: .title3.bold(), subtitleFont: .title3)
-                Spacer()
+                Spacer(minLength: 8)
+                trackActions
             }
             .frame(maxWidth: 520)
         }
@@ -137,6 +153,38 @@ struct NowPlayingView: View {
         }
         .contentTransition(.opacity)
         .animation(.easeInOut(duration: 0.25), value: player.currentID)
+    }
+
+    /// Star (favourite in Plex) and the track's "…" menu, beside the title.
+    @ViewBuilder
+    private var trackActions: some View {
+        if let track = player.current {
+            if let library {
+                let favorite = library.isFavorite(track)
+                Button {
+                    library.toggleFavorite(track)
+                } label: {
+                    Image(systemName: favorite ? "star.fill" : "star")
+                        .font(.title2)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(weight: .light), trigger: favorite)
+                .accessibilityLabel(favorite ? Text("Remove from Favorites") : Text("Add to Favorites"))
+            }
+            Menu {
+                PlaybackMenu(item: track)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.title2.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("More"))
+        }
     }
 
     // MARK: Transport
@@ -213,18 +261,37 @@ struct NowPlayingView: View {
 
     // MARK: Background & dismissal
 
+    /// The cover's colours in a slowly drifting mesh, like Apple Music (still while paused).
     private var background: some View {
-        GeometryReader { proxy in
-            let side = max(proxy.size.width, proxy.size.height) * 1.3
-            ArtworkView(path: player.current?.artworkPath, size: 120, cornerRadius: 0)
-                .frame(width: side, height: side)
-                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                .blur(radius: 70)
-                .overlay(Color.black.opacity(0.38))
-                .animation(.easeInOut(duration: 0.6), value: player.current?.artworkPath)
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !player.isPlaying)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let drift = { (speed: Double, phase: Double) in Float(sin(t / speed + phase) * 0.12) }
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    [0, 0], [0.5 + drift(9, 0), 0], [1, 0],
+                    [0, 0.5 + drift(11, 1)], [0.5 + drift(7, 2), 0.5 + drift(8, 3)], [1, 0.5 + drift(10, 4)],
+                    [0, 1], [0.5 + drift(12, 5), 1], [1, 1],
+                ],
+                colors: meshColors
+            )
         }
+        .overlay(Color.black.opacity(0.12))
         .ignoresSafeArea()
-        .background(.black)
+        .animation(.easeInOut(duration: 0.8), value: palette)
+    }
+
+    /// Corners from the cover's quadrants, edges blended, the dominant colour in the middle.
+    private var meshColors: [Color] {
+        guard let palette else { return Array(repeating: Color(white: 0.18), count: 9) }
+        let c = palette.cornerColors
+        let center = palette.backgroundColor.mix(with: .black, by: 0.25)
+        return [
+            c[0], c[0].mix(with: c[1], by: 0.5), c[1],
+            c[0].mix(with: c[2], by: 0.5), center, c[1].mix(with: c[3], by: 0.5),
+            c[2], c[2].mix(with: c[3], by: 0.5), c[3],
+        ]
     }
 
     /// Swipe down to close. Attached to the header areas only, so it never

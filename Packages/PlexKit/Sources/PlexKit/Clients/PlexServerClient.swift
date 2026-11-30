@@ -140,6 +140,19 @@ public struct PlexServerClient: Sendable {
         try await container("/library/metadata/\(ratingKey)").metadata.first
     }
 
+    // MARK: Ratings
+
+    /// Sets an item's star rating, 0…5 (Plex stores 0…10); `nil` clears it.
+    public func rate(_ ratingKey: String, stars: Double?) async throws {
+        let rating = stars.map { String(Int(($0 * 2).rounded())) } ?? "-1"
+        let request = HTTPClient.request(try url("/:/rate", query: [
+            URLQueryItem(name: "key", value: ratingKey),
+            URLQueryItem(name: "identifier", value: "com.plexapp.plugins.library"),
+            URLQueryItem(name: "rating", value: rating),
+        ]), method: "PUT", headers: client.headers(token: token))
+        _ = try await http.data(for: request)
+    }
+
     // MARK: Playlists
 
     public func playlists() async throws -> [PlexMetadata] {

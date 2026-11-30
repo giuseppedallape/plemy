@@ -218,6 +218,16 @@
         }
       }
     },
+    "Add to Favorites" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi ai preferiti"
+          }
+        }
+      }
+    },
     "Add to Queue" : {
       "localizations" : {
         "it" : {
@@ -994,6 +1004,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rimuovi da Apple Watch"
+          }
+        }
+      }
+    },
+    "Remove from Favorites" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi dai preferiti"
           }
         }
       }
