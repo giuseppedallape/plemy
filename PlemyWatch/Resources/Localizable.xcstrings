@@ -151,6 +151,16 @@
         }
       }
     },
+    "Jump to Letter" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai alla lettera"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "it" : {

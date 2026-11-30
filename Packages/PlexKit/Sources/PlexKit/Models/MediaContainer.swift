@@ -33,7 +33,7 @@ public struct MediaContainer: Decodable, Sendable {
     }
 }
 
-public struct PlexLibrarySection: Decodable, Sendable, Hashable, Identifiable {
+public struct PlexLibrarySection: Codable, Sendable, Hashable, Identifiable {
     public let key: String
     public let title: String
     public let type: String

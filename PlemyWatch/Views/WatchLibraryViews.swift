@@ -159,28 +159,172 @@ struct WatchPlaylistsView: View {
 
 // MARK: - Building blocks
 
-/// A long list split by initial. Turning the Digital Crown quickly shows the letter
-/// index, so you jump from A to Z instead of scrolling through hundreds of rows.
+/// A long list split by initial, built for the Digital Crown.
+///
+/// Turn the Crown fast (or tap a letter header, or the A–Z button) and the list switches
+/// to letter mode: each Crown detent is a letter, a tap jumps there.
 private struct LetterList<Row: View>: View {
     let sections: [LetterSection]?
     @ViewBuilder let row: (PlexMetadata) -> Row
 
+    @State private var tracker = ScrollTracker()
+    @State private var picking: PickStart?
+
     var body: some View {
-        List {
-            if let sections {
-                ForEach(sections) { section in
-                    Section {
-                        ForEach(section.items) { row($0) }
-                    } header: {
-                        Text(section.letter)
+        ScrollViewReader { proxy in
+            List {
+                if let sections {
+                    ForEach(sections) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                row(item)
+                                    .onAppear { tracker.visible.insert(item.id) }
+                                    .onDisappear { tracker.visible.remove(item.id) }
+                            }
+                        } header: {
+                            Button {
+                                picking = PickStart(letter: section.letter)
+                            } label: {
+                                Text(section.letter)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .sectionIndexLabel(section.letter)
+                } else {
+                    ProgressView()
                 }
-            } else {
-                ProgressView()
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+                guard picking == nil, let sections, sections.count > 1, tracker.isSpinning(at: offset) else { return }
+                picking = PickStart(letter: tracker.currentLetter(in: sections))
+            }
+            .toolbar {
+                if let sections, sections.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            picking = PickStart(letter: tracker.currentLetter(in: sections))
+                        } label: {
+                            Image(systemName: "textformat.abc")
+                        }
+                        .accessibilityLabel(Text("Jump to Letter"))
+                    }
+                }
+            }
+            .fullScreenCover(item: $picking) { start in
+                LetterPicker(letters: sections?.map(\.letter) ?? [], start: start.letter) { letter in
+                    picking = nil
+                    tracker.reset()
+                    guard let first = sections?.first(where: { $0.letter == letter })?.items.first else { return }
+                    proxy.scrollTo(first.id, anchor: .top)
+                }
             }
         }
-        .listSectionIndexVisibility(.visible)
+    }
+}
+
+private struct PickStart: Identifiable {
+    let letter: String
+    var id: String { letter }
+}
+
+/// Watches the list's scrolling: which rows are on screen, and whether the Crown is
+/// being spun fast (a sustained high speed, unlike a short finger flick).
+private final class ScrollTracker {
+    var visible: Set<String> = []
+    private var lastOffset: CGFloat?
+    private var lastTime: TimeInterval = 0
+    private var fastSince: TimeInterval?
+
+    /// Points per second, and how long it has to last.
+    private let speed: CGFloat = 1500
+    private let duration: TimeInterval = 0.35
+
+    func isSpinning(at offset: CGFloat) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        defer {
+            lastOffset = offset
+            lastTime = now
+        }
+        guard let lastOffset, now > lastTime else { return false }
+        let velocity = abs(offset - lastOffset) / (now - lastTime)
+        // Ignore frames far apart (a pause, not a speed).
+        guard velocity > speed, now - lastTime < 0.2 else {
+            fastSince = nil
+            return false
+        }
+        let since = fastSince ?? now
+        fastSince = since
+        return now - since >= duration
+    }
+
+    func reset() {
+        lastOffset = nil
+        fastSince = nil
+    }
+
+    /// The letter of the topmost row on screen.
+    func currentLetter(in sections: [LetterSection]) -> String {
+        sections.first { section in section.items.contains { visible.contains($0.id) } }?.letter
+            ?? sections.first?.letter ?? "A"
+    }
+}
+
+/// Letter mode: one Crown detent per letter, tap to jump.
+private struct LetterPicker: View {
+    let letters: [String]
+    let onPick: (String?) -> Void
+
+    @State private var position: Double
+    @FocusState private var isFocused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(letters: [String], start: String, onPick: @escaping (String?) -> Void) {
+        self.letters = letters
+        self.onPick = onPick
+        _position = State(initialValue: Double(letters.firstIndex(of: start) ?? 0))
+    }
+
+    private var index: Int { min(max(Int(position.rounded()), 0), max(letters.count - 1, 0)) }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(neighbor(-1))
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(letters.isEmpty ? "" : letters[index])
+                .font(.system(size: 80, weight: .bold, design: .rounded))
+                .foregroundStyle(.tint)
+                .contentTransition(.numericText())
+                .animation(.snappy(duration: 0.15), value: index)
+            Text(neighbor(1))
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        .focusable()
+        .focused($isFocused)
+        .digitalCrownRotation(
+            $position,
+            from: 0,
+            through: Double(max(letters.count - 1, 0)),
+            by: 1,
+            sensitivity: .medium,
+            isContinuous: false,
+            isHapticFeedbackEnabled: true
+        )
+        .onTapGesture {
+            onPick(letters.isEmpty ? nil : letters[index])
+        }
+        .onAppear { isFocused = true }
+        .accessibilityLabel(Text(letters.isEmpty ? "" : letters[index]))
+    }
+
+    private func neighbor(_ offset: Int) -> String {
+        let i = index + offset
+        return letters.indices.contains(i) ? letters[i] : " "
     }
 }
 

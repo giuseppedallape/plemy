@@ -39,6 +39,16 @@ final class WatchModel {
         static let serverID = "plex.selectedServer"
         static let queuedDownloads = "watch.queuedDownloads"
         static let queuedRemovals = "watch.queuedRemovals"
+        static let connection = "plex.lastConnection"
+    }
+
+    /// The last connection that worked, so the next launch opens the library at once.
+    private struct SavedConnection: Codable {
+        let name: String
+        let machineIdentifier: String
+        let url: URL
+        let token: String
+        let section: PlexLibrarySection
     }
 
     init() {
@@ -66,7 +76,15 @@ final class WatchModel {
         guard phase == .launching else { return }
         bridge.activate()
         if let token = keychain.string(for: Keys.token) {
-            await connect(token: token)
+            if let saved = savedConnection() {
+                // Open straight away on the last connection; check it in the background.
+                use(PlexServerClient(name: saved.name, machineIdentifier: saved.machineIdentifier,
+                                     baseURL: saved.url, token: saved.token, client: clientInfo),
+                    section: saved.section)
+                await verifySavedConnection(token: token)
+            } else {
+                await connect(token: token)
+            }
         } else {
             phase = DownloadFiles.hasCompletedDownloads ? .offline : .needsAccount
         }
@@ -124,6 +142,7 @@ final class WatchModel {
         linkTask?.cancel()
         player.stop()
         keychain.set(nil, for: Keys.token)
+        keychain.set(nil, for: Keys.connection)
         ListCache.removeAll()
         ArtworkCache.shared.removeAll()
         server = nil
@@ -133,8 +152,10 @@ final class WatchModel {
 
     // MARK: Server
 
-    private func connect(token: String) async {
-        phase = .connecting
+    /// Finds the server from plex.tv and the fastest working address (~2 s).
+    /// `quietly` keeps the library on screen while it runs (refreshing a saved connection).
+    private func connect(token: String, quietly: Bool = false) async {
+        if !quietly { phase = .connecting }
         do {
             let servers = try await plexTV.servers(token: token)
             let savedID = UserDefaults.standard.string(forKey: Keys.serverID)
@@ -148,17 +169,53 @@ final class WatchModel {
                 phase = .failed(String(localized: "\(resource.name) has no music library."))
                 return
             }
-            self.server = server
-            self.section = section
-            downloads.attach(to: server)
-            player.server = server
-            phase = .ready
-            processQueuedRequests()
+            use(server, section: section)
+            if let url = connection.url {
+                save(SavedConnection(name: resource.name, machineIdentifier: resource.clientIdentifier, url: url,
+                                     token: resource.accessToken ?? token, section: section))
+            }
         } catch PlexError.unauthorized {
             signOut()
         } catch {
             phase = DownloadFiles.hasCompletedDownloads ? .offline : .failed(error.localizedDescription)
         }
+    }
+
+    private func use(_ server: PlexServerClient, section: PlexLibrarySection) {
+        self.server = server
+        self.section = section
+        downloads.attach(to: server)
+        player.server = server
+        phase = .ready
+        processQueuedRequests()
+    }
+
+    /// A quick request to the saved address. If it doesn't answer (away from home, the
+    /// server moved), look the server up again without leaving the library.
+    private func verifySavedConnection(token: String) async {
+        guard let server else { return }
+        let reachable = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { (try? await server.musicSections()) != nil }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(3))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        guard !reachable else { return }
+        await connect(token: token, quietly: true)
+    }
+
+    private func savedConnection() -> SavedConnection? {
+        guard let json = keychain.string(for: Keys.connection) else { return nil }
+        return try? JSONDecoder().decode(SavedConnection.self, from: Data(json.utf8))
+    }
+
+    private func save(_ connection: SavedConnection) {
+        guard let data = try? JSONEncoder().encode(connection) else { return }
+        keychain.set(String(decoding: data, as: UTF8.self), for: Keys.connection)
     }
 
     // MARK: Library lists
