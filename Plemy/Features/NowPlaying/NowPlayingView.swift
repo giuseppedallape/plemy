@@ -31,23 +31,57 @@ struct NowPlayingView: View {
         _palette = State(initialValue: palette)
     }
 
-    /// Controls sit a little inside the cover's edges, like Apple Music.
-    private let controlsInset: CGFloat = 8
 
     var body: some View {
-        VStack(spacing: 0) {
-            grabber
+        // Every element sits where Apple Music puts it, as a fraction of the screen
+        // height (measured on its player), so proportions hold on every iPhone.
+        GeometryReader { proxy in
+            let size = proxy.size
+            let column = min(size.width * 0.834, 520)      // title and controls
+            let cover = min(size.width * 0.876, size.height * 0.405, 560)
 
-            switch panel {
-            case .artwork: artworkLayout
-            case .queue: queueLayout
+            ZStack(alignment: .top) {
+                grabber
+                    .position(x: size.width / 2, y: size.height * 0.066)
+
+                switch panel {
+                case .artwork:
+                    ArtworkView(path: player.current?.artworkPath, size: 600, cornerRadius: 12)
+                        .matchedGeometryEffect(id: "artwork", in: namespace)
+                        .frame(width: cover, height: cover)
+                        .shadow(color: .black.opacity(player.isPlaying ? 0.35 : 0.2), radius: player.isPlaying ? 26 : 12, y: 12)
+                        .scaleEffect(player.isPlaying ? 1 : 0.76)
+                        .animation(.spring(duration: 0.55, bounce: 0.3), value: player.isPlaying)
+                        .position(x: size.width / 2, y: size.height * 0.095 + cover / 2)
+
+                    HStack(spacing: 4) {
+                        trackTitles(titleFont: .title2.weight(.semibold), subtitleFont: .title3)
+                        Spacer(minLength: 8)
+                        trackActions
+                    }
+                    .frame(width: column)
+                    .position(x: size.width / 2, y: size.height * 0.575)
+
+                case .queue:
+                    queueLayout
+                        .frame(width: min(size.width * 0.876, 560))
+                        .frame(height: queueExpanded ? size.height * 0.86 : size.height * 0.52, alignment: .top)
+                        .position(x: size.width / 2, y: size.height * 0.095 + (queueExpanded ? size.height * 0.43 : size.height * 0.26))
+                }
+
+                if !(panel == .queue && queueExpanded) {
+                    transport(column: column, height: size.height)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .frame(width: size.width, height: size.height)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         .background { background }
+        // Also the presentation's own background, so the zoom never shows white.
+        .presentationBackground { background }
         .environment(\.colorScheme, .dark)
+        .animation(.spring(duration: 0.45, bounce: 0.12), value: queueExpanded)
         .task(id: player.current?.artworkPath) {
             let path = player.current?.artworkPath
             if let cached = PaletteCache.shared.immediate(path) {
@@ -70,43 +104,14 @@ struct NowPlayingView: View {
         Capsule()
             .fill(.secondary)
             .frame(width: 40, height: 5)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
-            .frame(maxWidth: .infinity)
+            .frame(width: 120, height: 30)
             .contentShape(.rect)
             .onTapGesture { dismiss() }
             .accessibilityLabel(Text("Close"))
             .accessibilityAddTraits(.isButton)
     }
 
-    /// Cover on top, then title, progress, transport, volume and the bottom row, with the
-    /// spare height shared out between them. The cover gets its room first, so on small
-    /// phones it shrinks rather than squeezing the controls.
-    private var artworkLayout: some View {
-        VStack(spacing: 0) {
-            ArtworkView(path: player.current?.artworkPath, size: 600, cornerRadius: 12)
-                .matchedGeometryEffect(id: "artwork", in: namespace)
-                .shadow(color: .black.opacity(player.isPlaying ? 0.35 : 0.2), radius: player.isPlaying ? 26 : 12, y: 12)
-                .scaleEffect(player.isPlaying ? 1 : 0.82)
-                .animation(.spring(duration: 0.55, bounce: 0.3), value: player.isPlaying)
-                .frame(maxWidth: 560)
-                .padding(.top, 6)
-                .layoutPriority(1)
-
-            Spacer(minLength: 16)
-
-            HStack(spacing: 4) {
-                trackTitles(titleFont: .title3.bold(), subtitleFont: .title3)
-                Spacer(minLength: 8)
-                trackActions
-            }
-            .padding(.horizontal, controlsInset)
-
-            Spacer(minLength: 12)
-            transport
-        }
-    }
-
+    /// Compact header, then the queue (which can take the whole screen when scrolled).
     private var queueLayout: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !queueExpanded {
@@ -124,18 +129,12 @@ struct NowPlayingView: View {
 
             QueuePanel(isExpanded: $queueExpanded)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
-
-            if !queueExpanded {
-                transport
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
         }
-        .animation(.spring(duration: 0.45, bounce: 0.12), value: queueExpanded)
     }
 
-    /// Progress, transport, volume and the bottom row, spread over the space they get.
-    private var transport: some View {
-        VStack(spacing: 0) {
+    /// Progress, transport, volume and the bottom row at Apple Music's heights.
+    private func transport(column: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .top) {
             PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
                 if let delivered = player.currentDeliveredQuality, delivered != .original {
                     StreamQualityBadge(quality: delivered)
@@ -147,17 +146,25 @@ struct NowPlayingView: View {
             } onSeek: {
                 player.seek(to: $0)
             }
-            Spacer(minLength: 10)
+            .frame(width: column)
+            .position(x: column / 2, y: height * 0.663)
+
             controls
-            Spacer(minLength: 10)
+                .frame(width: column)
+                .position(x: column / 2, y: height * 0.753)
+
             #if os(iOS)
             VolumeSlider()
-            Spacer(minLength: 10)
+                .frame(width: column)
+                .position(x: column / 2, y: height * 0.86)
             #endif
+
             bottomBar
+                .frame(width: column)
+                .position(x: column / 2, y: height * 0.925)
         }
-        .padding(.horizontal, controlsInset)
-        .frame(maxHeight: panel == .artwork ? 360 : 300)
+        .frame(width: column, height: height)
+        .frame(maxWidth: .infinity)
     }
 
     private func trackTitles(titleFont: Font, subtitleFont: Font) -> some View {
