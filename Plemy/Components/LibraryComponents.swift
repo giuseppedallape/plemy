@@ -211,10 +211,10 @@ struct PlayCapsuleButton: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
-                .foregroundStyle(palette?.backgroundColor ?? .white)
+                .foregroundStyle((palette ?? .neutral).backgroundColor)
                 .frame(minWidth: 150, minHeight: 50)
                 .padding(.horizontal, 12)
-                .background(Capsule().fill(palette.map { $0.isLight ? Color.black : .white } ?? .accentColor))
+                .background(Capsule().fill((palette ?? .neutral).isLight ? Color.black : .white))
                 .contentShape(.capsule)
         }
         .buttonStyle(.pressableCard)

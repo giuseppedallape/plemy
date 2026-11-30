@@ -69,7 +69,7 @@ struct AlbumDetailView: View {
         .playbackToolbarMenu(for: album)
         // After the toolbar, so its buttons get the page's colours too.
         .artworkTinted(palette)
-        .navigationDestination(item: $artistToShow) { ArtistDetailView(artist: $0) }
+        .navigationDestination(item: $artistToShow) { ArtistDetailView(artist: $0, fallbackArtwork: album.artworkPath) }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -77,8 +77,11 @@ struct AlbumDetailView: View {
             if page == nil { await reload() }
         }
         .task {
-            guard palette == nil else { return }
-            palette = await PaletteCache.shared.palette(for: album.artworkPath, library: library)
+            if palette == nil {
+                palette = await PaletteCache.shared.palette(for: album.artworkPath, library: library)
+            }
+            // The artist is one tap away: have its photo and colours ready.
+            _ = await PaletteCache.shared.palette(for: album.parentThumb, library: library)
         }
     }
 
@@ -172,7 +175,7 @@ struct AlbumDetailView: View {
                 }
             }
             .font(.title3)
-            .foregroundStyle(palette == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.72)))
+            .foregroundStyle(.primary.opacity(0.72))
             .multilineTextAlignment(.center)
         }
     }

@@ -16,9 +16,13 @@ struct ArtistDetailView: View {
     @State private var page: Page?
     @State private var loadError: String?
 
-    init(artist: PlexMetadata) {
+    /// Shown when Plex has no photo of the artist (the album we came from, say).
+    private let fallbackArtwork: String?
+
+    init(artist: PlexMetadata, fallbackArtwork: String? = nil) {
         self.artist = artist
-        _palette = State(initialValue: PaletteCache.shared.immediate(artist.thumb))
+        self.fallbackArtwork = fallbackArtwork
+        _palette = State(initialValue: PaletteCache.shared.immediate(artist.thumb ?? fallbackArtwork))
     }
 
     private struct Page {
@@ -73,13 +77,14 @@ struct ArtistDetailView: View {
         }
         .toolbarTitleDisplayMode(.inline)
         .playbackToolbarMenu(for: artist)
-        .artworkTinted(palette, solidBar: false)
+        .artworkTinted(palette)
         .task {
             if page == nil { await reload() }
         }
-        .task {
+        .task(id: heroPath) {
+            // Re-run when the hero changes (no photo: the first album's cover, once loaded).
             guard palette == nil else { return }
-            palette = await PaletteCache.shared.palette(for: artist.thumb, library: library)
+            palette = await PaletteCache.shared.palette(for: heroPath, library: library)
         }
     }
 
@@ -131,7 +136,7 @@ struct ArtistDetailView: View {
 
     private var hero: some View {
         VStack(spacing: 18) {
-            ArtworkView(path: artist.thumb ?? page?.albums.first?.artworkPath, size: 440, cornerRadius: 0, showsBorder: false)
+            ArtworkView(path: heroPath, size: 440, cornerRadius: 0, showsBorder: false)
                 .frame(maxWidth: .infinity)
                 // Pull down: the photo stretches instead of leaving a gap.
                 .visualEffect { content, proxy in
@@ -167,7 +172,12 @@ struct ArtistDetailView: View {
         }
     }
 
-    private var pageColor: Color { palette?.backgroundColor ?? Color(white: 0.12) }
+    /// The artist's photo, else a cover of theirs.
+    private var heroPath: String? {
+        artist.thumb ?? fallbackArtwork ?? page?.albums.first?.artworkPath
+    }
+
+    private var pageColor: Color { (palette ?? .neutral).backgroundColor }
 
     private var heroButtons: some View {
         HStack(spacing: 28) {
@@ -182,9 +192,9 @@ struct ArtistDetailView: View {
             } label: {
                 Image(systemName: "play.fill")
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(palette?.backgroundColor ?? .white)
+                    .foregroundStyle(pageColor)
                     .frame(width: 78, height: 78)
-                    .background(Circle().fill(palette.map { $0.isLight ? Color.black : .white } ?? .accentColor))
+                    .background(Circle().fill((palette ?? .neutral).isLight ? Color.black : .white))
                     .contentShape(.circle)
             }
             .buttonStyle(.pressableCard)

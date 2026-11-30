@@ -231,43 +231,46 @@ private extension PlatformImage {
 
 // MARK: - Tinted pages
 
+extension ArtworkPalette {
+    /// While a cover's colours aren't known yet: a quiet dark page, so the real colour
+    /// fades in over it instead of flashing from white.
+    static let neutral = ArtworkPalette(
+        background: RGB(red: 0.16, green: 0.16, blue: 0.17),
+        corners: Array(repeating: RGB(red: 0.14, green: 0.14, blue: 0.15), count: 4),
+        isLight: false
+    )
+
+    private init(background: RGB, corners: [RGB], isLight: Bool) {
+        self.background = background
+        self.corners = corners
+        self.isLight = isLight
+    }
+}
+
 extension View {
     /// Paints the page in the cover's colour (Apple Music style): background, light or dark
-    /// text, white or black accents, matching bars. No palette yet → the normal look.
-    /// `solidBar: false` leaves the navigation bar see-through, for pages that start
-    /// with a full-bleed photo.
-    func artworkTinted(_ palette: ArtworkPalette?, solidBar: Bool = true) -> some View {
-        modifier(ArtworkTint(palette: palette, solidBar: solidBar))
+    /// text, white or black accents. The bar stays see-through: only its floating glass
+    /// buttons show. No palette yet → `ArtworkPalette.neutral`.
+    func artworkTinted(_ palette: ArtworkPalette?) -> some View {
+        modifier(ArtworkTint(palette: palette ?? .neutral))
     }
 }
 
 private struct ArtworkTint: ViewModifier {
-    let palette: ArtworkPalette?
-    let solidBar: Bool
-    @Environment(\.colorScheme) private var systemScheme
+    let palette: ArtworkPalette
 
     func body(content: Content) -> some View {
-        let scheme: ColorScheme = palette.map { $0.isLight ? .light : .dark } ?? systemScheme
+        let scheme: ColorScheme = palette.isLight ? .light : .dark
         content
             .scrollContentBackground(.hidden)
             .background {
-                Group {
-                    if let palette {
-                        palette.backgroundColor
-                    } else {
-                        Color.clear
-                    }
-                }
-                .ignoresSafeArea()
+                palette.backgroundColor.ignoresSafeArea()
             }
             .environment(\.colorScheme, scheme)
-            .tint(palette.map { $0.isLight ? Color.black : Color.white })
+            .tint(palette.isLight ? Color.black : Color.white)
             #if os(iOS)
-            // The bar's own buttons (Back) only follow the scheme with a visible bar
-            // background: painted in the page colour, it doesn't show.
-            .toolbarBackground(palette?.backgroundColor ?? .clear, for: .navigationBar)
-            .toolbarBackgroundVisibility(!solidBar ? .hidden : palette == nil ? .automatic : .visible, for: .navigationBar)
-            .toolbarColorScheme(palette == nil ? nil : scheme, for: .navigationBar)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .toolbarColorScheme(scheme, for: .navigationBar)
             #endif
             .animation(.easeInOut(duration: 0.4), value: palette)
     }
