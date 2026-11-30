@@ -44,7 +44,7 @@ struct SearchView: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        .navigationTitle("Search")
+        .tabTitle("Search")
         .searchable(text: $query, prompt: "Artists, Albums, Songs")
         .task(id: query) { await search() }
     }

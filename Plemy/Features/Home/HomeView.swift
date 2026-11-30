@@ -42,10 +42,10 @@ struct HomeView: View {
         .overlay {
             if isLoading && recentlyAdded.isEmpty { ProgressView() }
         }
-        .navigationTitle("Home")
+        .tabTitle("Home")
         .toolbar {
             ToolbarItem {
-                Button("Settings", systemImage: "person.crop.circle") { showsSettings = true }
+                Button("Settings", systemImage: "gearshape") { showsSettings = true }
             }
         }
         .sheet(isPresented: $showsSettings) {

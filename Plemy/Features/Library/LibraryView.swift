@@ -31,7 +31,7 @@ struct LibraryView: View {
             }
             .padding(.bottom)
         }
-        .navigationTitle("Library")
+        .tabTitle("Library")
         .navigationDestination(for: LibraryDestination.self) { destination in
             switch destination {
             case .playlists: PlaylistsView()

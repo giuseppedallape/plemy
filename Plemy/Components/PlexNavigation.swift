@@ -36,3 +36,14 @@ struct ArtistPage: Hashable {
     let artist: PlexMetadata
     let fallbackArtwork: String?
 }
+
+extension View {
+    /// A tab's title, large and on the same row as its toolbar buttons (iOS 26 style),
+    /// instead of a large title under an empty bar.
+    func tabTitle(_ title: LocalizedStringKey) -> some View {
+        navigationTitle(title)
+            #if os(iOS)
+            .toolbarTitleDisplayMode(.inlineLarge)
+            #endif
+    }
+}
