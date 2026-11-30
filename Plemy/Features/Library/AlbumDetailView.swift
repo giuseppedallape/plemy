@@ -9,9 +9,9 @@ struct AlbumDetailView: View {
 
     let album: PlexMetadata
 
-    /// Set by tapping the artist name. A NavigationLink inside a List would render as a
-    /// full-width row with a chevron, so the header uses a button + navigationDestination.
-    @State private var artistToShow: PlexMetadata?
+    /// The artist name is a button (a NavigationLink inside a List would render as a
+    /// full-width row with a chevron) that pushes onto the tab's path.
+    @Environment(\.openPage) private var openPage
     @State private var palette: ArtworkPalette?
     @State private var page: Page?
     @State private var loadError: String?
@@ -65,11 +65,11 @@ struct AlbumDetailView: View {
             }
         }
         .listStyle(.plain)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .animation(.easeOut(duration: 0.25), value: page == nil)
         .playbackToolbarMenu(for: album)
         // After the toolbar, so its buttons get the page's colours too.
         .artworkTinted(palette)
-        .navigationDestination(item: $artistToShow) { ArtistDetailView(artist: $0, fallbackArtwork: album.artworkPath) }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -166,14 +166,21 @@ struct AlbumDetailView: View {
     @ViewBuilder
     private func artistLine(_ artist: PlexMetadata?) -> some View {
         if let name = album.artistName {
-            Group {
-                if let artist {
-                    Button(name) { artistToShow = artist }
-                        .buttonStyle(.borderless)
-                } else {
-                    Text(name)
+            // Tappable at once: if the artist's details haven't arrived yet, fetch them
+            // on tap rather than ignoring it.
+            Button(name) {
+                Task {
+                    var target = artist
+                    if target == nil, let key = album.parentRatingKey {
+                        target = try? await library.server.metadata(key)
+                    }
+                    if let target {
+                        openPage(ArtistPage(artist: target, fallbackArtwork: album.artworkPath))
+                    }
                 }
             }
+            .buttonStyle(.borderless)
+            .disabled(album.parentRatingKey == nil && artist == nil)
             .font(.title3)
             .foregroundStyle(.primary.opacity(0.72))
             .multilineTextAlignment(.center)

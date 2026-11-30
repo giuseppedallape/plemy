@@ -65,6 +65,7 @@ struct ArtistDetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .scrollEdgeEffectHidden(!showsTitle, for: .top)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .sheet(isPresented: $showsAbout) {
             AboutArtistSheet(name: artist.title, summary: summary ?? "", details: page?.details)
         }

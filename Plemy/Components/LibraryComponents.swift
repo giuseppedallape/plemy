@@ -16,6 +16,10 @@ extension View {
             }
             .zoomDestination(item.ratingKey)
         }
+        .navigationDestination(for: ArtistPage.self) { page in
+            ArtistDetailView(artist: page.artist, fallbackArtwork: page.fallbackArtwork)
+                .zoomDestination(page.artist.ratingKey)
+        }
     }
 }
 

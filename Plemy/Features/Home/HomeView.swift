@@ -37,7 +37,6 @@ struct HomeView: View {
         .sheet(isPresented: $showsSettings) {
             NavigationStack { SettingsView() }
         }
-        .plexDestinations()
         .task { await load() }
         .refreshable { await load() }
     }

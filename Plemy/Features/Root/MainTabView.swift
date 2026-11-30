@@ -19,13 +19,13 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                NavigationStack { HomeView().zoomRoot() }
+                PlexStack { HomeView() }
             }
             Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
-                NavigationStack { LibraryView().zoomRoot() }
+                PlexStack { LibraryView() }
             }
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
-                NavigationStack { SearchView().zoomRoot() }
+                PlexStack { SearchView() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)

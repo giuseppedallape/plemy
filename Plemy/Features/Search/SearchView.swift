@@ -46,7 +46,6 @@ struct SearchView: View {
         }
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Artists, Albums, Songs")
-        .plexDestinations()
         .task(id: query) { await search() }
     }
 

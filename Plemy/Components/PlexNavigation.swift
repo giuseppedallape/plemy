@@ -1,0 +1,38 @@
+import SwiftUI
+import PlexKit
+
+/// Each tab's navigation: one path that every page is pushed onto, so pages always stack
+/// in the order they were opened (mixing value links with item destinations doesn't).
+struct PlexStack<Root: View>: View {
+    @State private var path = NavigationPath()
+    @ViewBuilder let root: () -> Root
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            root()
+                .plexDestinations()
+                .zoomRoot()
+        }
+        .environment(\.openPage, OpenPage { path.append($0) })
+    }
+}
+
+/// Pushes a page from code (a button that can't be a NavigationLink).
+struct OpenPage {
+    fileprivate let push: (any Hashable) -> Void
+
+    func callAsFunction(_ value: some Hashable) {
+        push(value)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var openPage = OpenPage { _ in }
+}
+
+/// An artist page opened from one of their albums: that cover stands in when Plex has
+/// no photo of the artist.
+struct ArtistPage: Hashable {
+    let artist: PlexMetadata
+    let fallbackArtwork: String?
+}

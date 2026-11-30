@@ -41,7 +41,6 @@ struct LibraryView: View {
             case .downloaded: DownloadedView()
             }
         }
-        .plexDestinations()
         .task {
             recentlyAdded = (try? await library.server.recentlyAddedAlbums(in: library.section, limit: 24)) ?? []
         }
