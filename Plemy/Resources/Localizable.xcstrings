@@ -38,6 +38,16 @@
         }
       }
     },
+    "%lld s" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        }
+      }
+    },
     "%lld songs" : {
       "localizations" : {
         "en" : {
@@ -468,6 +478,16 @@
         }
       }
     },
+    "Crossfade" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dissolvenza incrociata"
+          }
+        }
+      }
+    },
     "Data Saver · 128 kbps" : {
       "localizations" : {
         "it" : {
@@ -634,6 +654,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ultima uscita"
+          }
+        }
+      }
+    },
+    "Length" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durata"
           }
         }
       }
@@ -894,6 +924,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Riproduci dopo"
+          }
+        }
+      }
+    },
+    "Playback" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduzione"
           }
         }
       }
@@ -1234,6 +1274,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brani"
+          }
+        }
+      }
+    },
+    "Songs always follow each other without gaps. Crossfade blends songs from different albums; consecutive songs of the same album stay gapless, as recorded." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I brani si susseguono sempre senza pause. La dissolvenza incrociata fonde brani di album diversi; i brani consecutivi dello stesso album restano senza interruzioni, come sono stati registrati."
           }
         }
       }

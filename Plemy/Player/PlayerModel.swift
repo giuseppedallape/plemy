@@ -3,17 +3,16 @@ import MediaPlayer
 import PlexKit
 import SwiftUI
 
-/// The play queue and transport, on top of `AVQueuePlayer`.
+/// The play queue and transport, on top of `PlaybackEngine` (two players taking turns,
+/// for gapless playback and crossfade).
 ///
-/// **Buffering.** The player only ever holds the current item plus the one that
-/// should play next, so the next track is already loading when the current one ends.
-/// `syncBuffer()` keeps that second item in line with the queue after every change
-/// (reorder, remove, shuffle, repeat…) without touching the item that is playing.
+/// **Buffering.** The engine holds the current item plus the one that should play
+/// next, already loading. `syncBuffer()` keeps that second item in line with the queue
+/// after every change (reorder, remove, shuffle, repeat…) without touching the item
+/// that is playing.
 ///
-/// **Skipping** inserts the target right after the current item and advances to it,
-/// so the player never empties: no audio gap and no blank system Now Playing widget.
-///
-/// True gapless and crossfade will need an `AVAudioEngine` back end later.
+/// **Crossfade** (`crossfade` seconds, 0 = off) is skipped between consecutive tracks
+/// of the same album, which stay gapless: live and concept albums flow as recorded.
 @Observable
 final class PlayerModel {
 
@@ -51,10 +50,30 @@ final class PlayerModel {
     var duration: TimeInterval { current?.durationSeconds ?? 0 }
     var hasNext: Bool { skipTargetID != nil }
 
-    /// Exposed for AirPlay route pickers.
-    @ObservationIgnored let avPlayer = AVQueuePlayer()
-    /// Watches each item's loading, to catch the ones that fail (see `itemFailed`).
-    @ObservationIgnored private var statusObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    /// Overlap between tracks of different albums, in seconds (0 = off). Remembered.
+    var crossfade: TimeInterval = UserDefaults.standard.double(forKey: "playback.crossfade") {
+        didSet {
+            UserDefaults.standard.set(crossfade, forKey: "playback.crossfade")
+            syncBuffer()
+        }
+    }
+
+    /// The crossfade length used when it's on (kept while it's off).
+    var crossfadeLength: TimeInterval = UserDefaults.standard.object(forKey: "playback.crossfadeLength") as? TimeInterval ?? 6 {
+        didSet {
+            UserDefaults.standard.set(crossfadeLength, forKey: "playback.crossfadeLength")
+            if crossfade > 0 { crossfade = crossfadeLength }
+        }
+    }
+
+    var isCrossfadeOn: Bool {
+        get { crossfade > 0 }
+        set { crossfade = newValue ? crossfadeLength : 0 }
+    }
+
+    @ObservationIgnored let engine = PlaybackEngine()
+    /// The player the current track is on, for AirPlay route pickers.
+    var routePlayer: AVPlayer { engine.current }
     /// Reload attempts per queue entry after a failed load.
     @ObservationIgnored private var loadRetries: [UUID: Int] = [:]
 
@@ -73,14 +92,8 @@ final class PlayerModel {
     }
 
     @ObservationIgnored private let transcodeLoader = PlexTranscodeLoader()
-    /// Which queue entry each item in the player stands for.
-    @ObservationIgnored private var itemEntries: [ObjectIdentifier: UUID] = [:]
-    /// Items that finished playing but may still be listed by the player for a moment.
-    @ObservationIgnored private var endedItems: Set<ObjectIdentifier> = []
     /// Unshuffled order, to restore when shuffle is turned off.
     @ObservationIgnored private var originalOrder: [QueueEntry]?
-    @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var lastTimelineReport = Date.distantPast
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var artworkTask: Task<Void, Never>?
@@ -91,15 +104,14 @@ final class PlayerModel {
     #endif
 
     init() {
-        avPlayer.actionAtItemEnd = .advance
         #if os(iOS)
-        nowPlayingSession = MPNowPlayingSession(players: [avPlayer])
+        nowPlayingSession = MPNowPlayingSession(players: engine.allPlayers)
         nowPlayingSession.automaticallyPublishesNowPlayingInfo = true
         Self.registerRemoteCommands(on: nowPlayingSession.remoteCommandCenter, for: self)
         #else
         Self.registerRemoteCommands(on: .shared(), for: self)
         #endif
-        observePlayer()
+        connectEngine()
     }
 
     func attach(to server: PlexServerClient) {
@@ -136,19 +148,19 @@ final class PlayerModel {
 
     func resume() {
         guard let currentID else { return }
-        if avPlayer.items().isEmpty { startFresh(at: currentID) }
+        if !engine.hasCurrentItem { startFresh(at: currentID) }
         activateAudioSession()
         #if os(iOS)
         nowPlayingSession.becomeActiveIfPossible()
         #endif
-        avPlayer.play()
+        engine.play()
         isPlaying = true
         updateNowPlaying()
         report(.playing)
     }
 
     func pause() {
-        avPlayer.pause()
+        engine.pause()
         isPlaying = false
         updateNowPlaying()
         report(.paused)
@@ -174,7 +186,7 @@ final class PlayerModel {
     }
 
     func seek(to time: TimeInterval) {
-        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+        engine.seek(to: time)
         elapsed = time
         updateNowPlaying()
         scheduleSave()
@@ -182,10 +194,7 @@ final class PlayerModel {
 
     func stop() {
         if current != nil { report(.stopped) }
-        avPlayer.pause()
-        avPlayer.removeAllItems()
-        itemEntries = [:]
-        endedItems = []
+        engine.reset()
         queue = []
         originalOrder = nil
         currentID = nil
@@ -318,74 +327,49 @@ final class PlayerModel {
         return nil
     }
 
-    /// Clears the player and starts at `id`. Only for a brand-new queue or recovery:
-    /// emptying the player briefly blanks the system Now Playing widgets.
+    /// Starts the queue at `id` from scratch (new queue, recovery, jump without a
+    /// loaded next track).
     private func startFresh(at id: UUID) {
-        avPlayer.removeAllItems()
-        itemEntries = [:]
-        statusObservations = [:]
-        endedItems = []
         currentID = id
         elapsed = 0
-        if let entry = queue.first(where: { $0.id == id }), let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: nil)
-        }
+        let item = queue.first(where: { $0.id == id }).flatMap(makeItem)
+        engine.setCurrent(item, entry: id)
         syncBuffer()
-        if isPlaying { avPlayer.play() }
         didChangeTrack()
     }
 
-    /// Makes `id` current without emptying the player: reuses the buffered item when it
-    /// matches, otherwise slots a new item right after the current one and advances.
+    /// Makes `id` current: the loaded next track takes over at once when it's the one,
+    /// otherwise a new item replaces the current one.
     private func move(to id: UUID) {
-        let live = liveItems
-        guard let playing = live.first else {
-            startFresh(at: id)
-            return
-        }
-        if let buffered = live.dropFirst().first, itemEntries[ObjectIdentifier(buffered)] == id {
-            avPlayer.advanceToNextItem()
-        } else if let entry = queue.first(where: { $0.id == id }), let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: playing)
-            avPlayer.advanceToNextItem()
+        if engine.nextEntry == id, engine.skipToNext() {
+            currentID = id
+            elapsed = 0
+            syncBuffer()
+            didChangeTrack()
         } else {
             startFresh(at: id)
-            return
         }
-        currentID = id
-        elapsed = 0
-        syncBuffer()
-        if isPlaying { avPlayer.play() }
-        didChangeTrack()
     }
 
-    /// Player items that haven't finished yet.
-    private var liveItems: [AVPlayerItem] {
-        avPlayer.items().filter { !endedItems.contains(ObjectIdentifier($0)) }
-    }
-
-    /// Brings the player's items in line with the queue: `[current, autoNext]`.
+    /// Loads what plays next (honoring repeat) into the engine, and how to get there:
+    /// gapless within an album, crossfade otherwise.
     private func syncBuffer() {
-        let all = Set(avPlayer.items().map(ObjectIdentifier.init))
-        itemEntries = itemEntries.filter { all.contains($0.key) }
-        endedItems.formIntersection(all)
-
-        let live = liveItems
-        guard let playing = live.first else { return }
+        guard let currentIndex else { return }
         let wanted = autoNextID
-        var kept = false
-        for item in live.dropFirst() {
-            if !kept, let wanted, itemEntries[ObjectIdentifier(item)] == wanted {
-                kept = true
-            } else {
-                avPlayer.remove(item)
-                itemEntries[ObjectIdentifier(item)] = nil
-            }
+        if engine.nextEntry != wanted {
+            let item = wanted.flatMap { id in queue.first(where: { $0.id == id }) }.flatMap(makeItem)
+            engine.setNext(item, entry: wanted)
         }
-        if !kept, let wanted, let entry = queue.first(where: { $0.id == wanted }),
-           let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: playing)
-        }
+        let next = wanted.flatMap { id in queue.first(where: { $0.id == id })?.track }
+        engine.nextCrossfade = next.map { Self.isAlbumContinuation(from: queue[currentIndex].track, to: $0) } == true ? 0 : crossfade
+    }
+
+    /// The next track of the same album, in order: these play gapless even with crossfade.
+    private static func isAlbumContinuation(from track: PlexMetadata, to next: PlexMetadata) -> Bool {
+        guard let album = track.parentRatingKey, album == next.parentRatingKey,
+              let index = track.index, let nextIndex = next.index else { return false }
+        return nextIndex == index + 1 && (track.parentIndex ?? 1) == (next.parentIndex ?? 1)
+            || nextIndex == 1 && (next.parentIndex ?? 1) == (track.parentIndex ?? 1) + 1
     }
 
     private func makeItem(for entry: QueueEntry) -> AVPlayerItem? {
@@ -397,42 +381,28 @@ final class PlayerModel {
             ? AVPlayerItem(asset: transcodeLoader.asset(for: url))
             : AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
-        itemEntries[ObjectIdentifier(item)] = entry.id
-        statusObservations[ObjectIdentifier(item)] = item.observe(\.status) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            Task { @MainActor in self?.itemFailed(item) }
-        }
         attachNowPlayingMetadata(to: item, track: entry.track)
         return item
     }
 
-    /// An item that can't load. AVQueuePlayer drops it silently and plays the next one,
-    /// which would leave the old track's title on screen. Typical cause: starting a new
-    /// queue cancels the previous stream, and the next request lands on that dying
-    /// connection to the server (NSURLErrorNetworkConnectionLost, seen on device).
-    /// So: reload it, twice at most, then skip to the next track for real.
-    private func itemFailed(_ item: AVPlayerItem) {
-        let key = ObjectIdentifier(item)
-        statusObservations[key] = nil
-        guard let entryID = itemEntries[key] else { return }
+    /// An item that can't load. Typical cause: starting a new queue cancels the previous
+    /// stream, and the next request lands on that dying connection to the server
+    /// (NSURLErrorNetworkConnectionLost, seen on device). So: reload it, twice at most,
+    /// then move on to the next track for real.
+    private func itemFailed(_ entryID: UUID, isCurrent: Bool) {
         let attempts = loadRetries[entryID, default: 0]
-
-        guard entryID == currentID else {
-            // The buffered next track: drop it and buffer it again.
-            avPlayer.remove(item)
-            itemEntries[key] = nil
+        guard isCurrent else {
+            // The waiting next track: load it again.
             if attempts < 2 {
                 loadRetries[entryID] = attempts + 1
                 syncBuffer()
             }
             return
         }
-
+        guard entryID == currentID else { return }
         if attempts < 2 {
             loadRetries[entryID] = attempts + 1
             let position = elapsed
-            // Silence the next track the queue player has jumped to meanwhile.
-            avPlayer.pause()
             Task {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard currentID == entryID else { return }
@@ -448,24 +418,22 @@ final class PlayerModel {
         }
     }
 
-    private func itemDidFinish(_ finished: ObjectIdentifier?) {
-        guard let finished, let finishedID = itemEntries[finished], finishedID == currentID else { return }
-        endedItems.insert(finished)
+    /// The engine moved on to the next track by itself (end of track, crossfade).
+    private func engineAdvanced(to entryID: UUID) {
         if let track = current { report(.stopped, track: track, position: duration) }
-
-        guard let nextID = autoNextID else {
-            // End of the queue: back to the top, paused, like Apple Music.
-            isPlaying = false
-            elapsed = 0
-            avPlayer.pause()
-            if let first = queue.first { startFresh(at: first.id) }
-            return
-        }
-        // AVQueuePlayer moves on to the buffered item by itself.
-        currentID = nextID
+        currentID = entryID
         elapsed = 0
         syncBuffer()
         didChangeTrack()
+    }
+
+    /// The last track ended: back to the top, paused, like Apple Music.
+    private func engineReachedEnd() {
+        if let track = current { report(.stopped, track: track, position: duration) }
+        isPlaying = false
+        elapsed = 0
+        engine.pause()
+        if let first = queue.first { startFresh(at: first.id) }
     }
 
     private func didChangeTrack() {
@@ -524,17 +492,19 @@ final class PlayerModel {
 
     // MARK: Observation
 
-    private func observePlayer() {
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time.seconds) }
+    private func connectEngine() {
+        engine.onTime = { [weak self] seconds in self?.tick(seconds) }
+        engine.onAdvance = { [weak self] entry in self?.engineAdvanced(to: entry) }
+        engine.onEnd = { [weak self] in self?.engineReachedEnd() }
+        engine.onFailure = { [weak self] entry, isCurrent in self?.itemFailed(entry, isCurrent: isCurrent) }
+        #if os(iOS)
+        // The session publishes the first player's Now Playing info: keep the current one first.
+        engine.onSwap = { [weak self] _, old in
+            guard let session = self?.nowPlayingSession else { return }
+            session.removePlayer(old)
+            session.addPlayer(old)
         }
-        endObserver = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let finished = (note.object as AnyObject?).map(ObjectIdentifier.init)
-            MainActor.assumeIsolated { self?.itemDidFinish(finished) }
-        }
+        #endif
     }
 
     private func tick(_ seconds: Double) {

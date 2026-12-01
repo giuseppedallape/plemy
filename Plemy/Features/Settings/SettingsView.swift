@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(DownloadManager.self) private var downloads
     @Environment(WatchLink.self) private var watchLink
+    @Environment(PlayerModel.self) private var player
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmsRemoveAll = false
@@ -44,6 +45,28 @@ struct SettingsView: View {
                 Text("Streaming Quality")
             } footer: {
                 Text("Original plays your files untouched, lossless when they are. Lower qualities are converted by your Plex server and use less data.")
+            }
+
+            Section {
+                @Bindable var player = player
+                Toggle(isOn: $player.isCrossfadeOn) {
+                    Label("Crossfade", systemImage: "circle.lefthalf.filled")
+                }
+                if player.isCrossfadeOn {
+                    LabeledContent {
+                        Stepper(value: $player.crossfadeLength, in: 1...12, step: 1) {
+                            Text("\(Int(player.crossfadeLength)) s")
+                                .monospacedDigit()
+                        }
+                        .fixedSize()
+                    } label: {
+                        Label("Length", systemImage: "timer")
+                    }
+                }
+            } header: {
+                Text("Playback")
+            } footer: {
+                Text("Songs always follow each other without gaps. Crossfade blends songs from different albums; consecutive songs of the same album stay gapless, as recorded.")
             }
 
             Section {
