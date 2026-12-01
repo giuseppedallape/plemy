@@ -76,12 +76,6 @@ struct QueuePanel: View {
                 player.cycleRepeatMode()
             }
             .accessibilityLabel(Text(player.repeatMode.label))
-
-            QueueToggle(isOn: player.isCrossfadeOn, systemImage: "circle.lefthalf.filled") {
-                withAnimation(.snappy) { player.isCrossfadeOn.toggle() }
-            }
-            .accessibilityLabel(Text("Crossfade"))
-            .accessibilityValue(player.isCrossfadeOn ? Text("On") : Text("Off"))
         }
     }
 
