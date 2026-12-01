@@ -174,7 +174,9 @@ final class PlayerModel {
     }
 
     func seek(to time: TimeInterval) {
-        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+        // Exact: the default tolerance lands tens of seconds off in streamed FLAC while
+        // reporting the requested time (the countdown then sat at -0:00 for half a minute).
+        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         elapsed = time
         updateNowPlaying()
         scheduleSave()
@@ -395,7 +397,11 @@ final class PlayerModel {
         deliveredQuality[entry.id] = quality
         let item = PlexTranscodeLoader.handles(url)
             ? AVPlayerItem(asset: transcodeLoader.asset(for: url))
-            : AVPlayerItem(url: url)
+            : AVPlayerItem(asset: AVURLAsset(url: url, options: [
+                // Exact seeking in FLAC needs the whole file read: instant for a downloaded
+                // file, far too slow over the network (playback wouldn't start).
+                AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL,
+            ]))
         item.preferredForwardBufferDuration = 30
         itemEntries[ObjectIdentifier(item)] = entry.id
         statusObservations[ObjectIdentifier(item)] = item.observe(\.status) { [weak self] item, _ in
