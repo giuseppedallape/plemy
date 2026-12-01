@@ -3,17 +3,15 @@ import MediaPlayer
 import PlexKit
 import SwiftUI
 
-/// The play queue and transport, on top of `AVQueuePlayer`.
+/// The play queue and transport, on top of our own `AudioEnginePlayer`.
 ///
-/// **Buffering.** The player only ever holds the current item plus the one that
-/// should play next, so the next track is already loading when the current one ends.
-/// `syncBuffer()` keeps that second item in line with the queue after every change
-/// (reorder, remove, shuffle, repeat…) without touching the item that is playing.
+/// **Next track.** The engine holds the current track and the one that plays after it
+/// (`autoNextID`). `syncBuffer()` tells it after every queue change (reorder, remove,
+/// shuffle, repeat…); the engine starts decoding that track before the current one
+/// ends and plays the two back to back, without a gap.
 ///
-/// **Skipping** inserts the target right after the current item and advances to it,
-/// so the player never empties: no audio gap and no blank system Now Playing widget.
-///
-/// True gapless and crossfade will need an `AVAudioEngine` back end later.
+/// **Time and track changes** come from the samples the engine has actually played,
+/// so the position is exact (seeks too) and the move to the next track lands on it.
 @Observable
 final class PlayerModel {
 
@@ -51,10 +49,10 @@ final class PlayerModel {
     var duration: TimeInterval { current?.durationSeconds ?? 0 }
     var hasNext: Bool { skipTargetID != nil }
 
-    /// Exposed for AirPlay route pickers.
-    @ObservationIgnored let avPlayer = AVQueuePlayer()
-    /// Watches each item's loading, to catch the ones that fail (see `itemFailed`).
-    @ObservationIgnored private var statusObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    /// Waiting for audio: opening a track, seeking far, or the network behind.
+    private(set) var isBuffering = false
+
+    @ObservationIgnored let engine = AudioEnginePlayer()
     /// Reload attempts per queue entry after a failed load.
     @ObservationIgnored private var loadRetries: [UUID: Int] = [:]
 
@@ -63,7 +61,12 @@ final class PlayerModel {
     @ObservationIgnored var server: PlexServerClient?
     /// Picks how to play a track: the downloaded file, or a stream at the quality the
     /// settings ask for on the current network. Set by the app shell.
-    @ObservationIgnored var urlResolver: ((PlexMetadata) -> (url: URL, quality: PlaybackQuality)?)?
+    @ObservationIgnored var sourceResolver: ((PlexMetadata) -> ResolvedSource?)?
+
+    struct ResolvedSource {
+        let open: @Sendable () async throws -> any AudioTrackSource
+        let quality: PlaybackQuality
+    }
 
     /// The quality each queue entry is actually delivered at (for the Now Playing badge).
     private(set) var deliveredQuality: [UUID: PlaybackQuality] = [:]
@@ -72,39 +75,21 @@ final class PlayerModel {
         currentID.flatMap { deliveredQuality[$0] }
     }
 
-    @ObservationIgnored private let transcodeLoader = PlexTranscodeLoader()
-    /// Which queue entry each item in the player stands for.
-    @ObservationIgnored private var itemEntries: [ObjectIdentifier: UUID] = [:]
-    /// Items that finished playing but may still be listed by the player for a moment.
-    @ObservationIgnored private var endedItems: Set<ObjectIdentifier> = []
     /// Unshuffled order, to restore when shuffle is turned off.
     @ObservationIgnored private var originalOrder: [QueueEntry]?
-    @ObservationIgnored private var timeObserver: Any?
-    /// Where a seek in flight is going. Until it lands the player still reports the old
-    /// time, which would pull the scrubber back for a moment.
-    @ObservationIgnored private var pendingSeek: TimeInterval?
-    /// Restores AVPlayer's stall protection a little after a seek.
-    @ObservationIgnored private var cautionTask: Task<Void, Never>?
-    @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var sessionObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var lastTimelineReport = Date.distantPast
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var artworkTask: Task<Void, Never>?
     /// Keyed by Plex artwork path, so a whole album downloads its cover once.
     @ObservationIgnored var artworkCache: [String: MPMediaItemArtwork] = [:]
-    #if os(iOS)
-    @ObservationIgnored let nowPlayingSession: MPNowPlayingSession
-    #endif
 
     init() {
-        avPlayer.actionAtItemEnd = .advance
-        #if os(iOS)
-        nowPlayingSession = MPNowPlayingSession(players: [avPlayer])
-        nowPlayingSession.automaticallyPublishesNowPlayingInfo = true
-        Self.registerRemoteCommands(on: nowPlayingSession.remoteCommandCenter, for: self)
-        #else
         Self.registerRemoteCommands(on: .shared(), for: self)
-        #endif
-        observePlayer()
+        observeEngine()
+        observeAudioSession()
     }
 
     func attach(to server: PlexServerClient) {
@@ -141,19 +126,16 @@ final class PlayerModel {
 
     func resume() {
         guard let currentID else { return }
-        if avPlayer.items().isEmpty { startFresh(at: currentID) }
         activateAudioSession()
-        #if os(iOS)
-        nowPlayingSession.becomeActiveIfPossible()
-        #endif
-        avPlayer.play()
+        if engine.currentItemID == nil { startFresh(at: currentID, from: elapsed) }
+        engine.play()
         isPlaying = true
         updateNowPlaying()
         report(.playing)
     }
 
     func pause() {
-        avPlayer.pause()
+        engine.pause()
         isPlaying = false
         updateNowPlaying()
         report(.paused)
@@ -179,27 +161,9 @@ final class PlayerModel {
     }
 
     func seek(to time: TimeInterval) {
-        pendingSeek = time
-        // After a jump AVPlayer waits to fill a comfortable buffer before playing: ten
-        // seconds and more on a hi-res stream Plex is still producing. Play as soon as the
-        // first segment is in, then go back to the cautious default.
-        avPlayer.automaticallyWaitsToMinimizeStalling = false
-        cautionTask?.cancel()
-        // Exact: the default tolerance lands tens of seconds off in streamed FLAC while
-        // reporting the requested time (the countdown then sat at -0:00 for half a minute).
-        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
-            // A newer seek supersedes this one (finished == false): keep waiting for that.
-            guard finished else { return }
-            Task { @MainActor in
-                guard let self, self.pendingSeek == time else { return }
-                self.pendingSeek = nil
-                self.cautionTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(8))
-                    guard !Task.isCancelled else { return }
-                    self?.avPlayer.automaticallyWaitsToMinimizeStalling = true
-                }
-            }
-        }
+        let time = min(max(time, 0), max(duration - 0.5, 0))
+        // Exact, to the sample: the engine jumps straight to the frame holding it.
+        engine.seek(to: time)
         elapsed = time
         updateNowPlaying()
         scheduleSave()
@@ -207,11 +171,7 @@ final class PlayerModel {
 
     func stop() {
         if current != nil { report(.stopped) }
-        avPlayer.pause()
-        avPlayer.removeAllItems()
-        pendingSeek = nil
-        itemEntries = [:]
-        endedItems = []
+        engine.stop()
         queue = []
         originalOrder = nil
         currentID = nil
@@ -344,164 +304,90 @@ final class PlayerModel {
         return nil
     }
 
-    /// Clears the player and starts at `id`. Only for a brand-new queue or recovery:
-    /// emptying the player briefly blanks the system Now Playing widgets.
-    private func startFresh(at id: UUID) {
-        avPlayer.removeAllItems()
-        itemEntries = [:]
-        statusObservations = [:]
-        endedItems = []
+    /// Loads `id` into the engine (from `time`), with what plays after it lined up.
+    private func startFresh(at id: UUID, from time: TimeInterval = 0) {
         currentID = id
-        elapsed = 0
-        if let entry = queue.first(where: { $0.id == id }), let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: nil)
+        elapsed = time
+        guard let item = makeItem(id) else {
+            engine.stop()
+            didChangeTrack()
+            return
         }
-        syncBuffer()
-        if isPlaying { avPlayer.play() }
+        engine.load(item, at: time, next: autoNextID.flatMap(makeItem))
+        if isPlaying { engine.play() }
         didChangeTrack()
     }
 
-    /// Makes `id` current without emptying the player: reuses the buffered item when it
-    /// matches, otherwise slots a new item right after the current one and advances.
+    /// Makes `id` current, from its start.
     private func move(to id: UUID) {
-        let live = liveItems
-        guard let playing = live.first else {
-            startFresh(at: id)
-            return
+        startFresh(at: id)
+    }
+
+    /// Tells the engine what plays after the current track.
+    private func syncBuffer() {
+        guard currentID != nil else { return }
+        engine.setNext(autoNextID.flatMap(makeItem))
+    }
+
+    private func makeItem(_ id: UUID) -> AudioEnginePlayer.Item? {
+        guard let entry = queue.first(where: { $0.id == id }) else { return nil }
+        let resolved = sourceResolver?(entry.track) ?? server.map {
+            ResolvedSource(open: $0.audioSource(for: entry.track, quality: .original, localFile: nil), quality: .original)
         }
-        if let buffered = live.dropFirst().first, itemEntries[ObjectIdentifier(buffered)] == id {
-            avPlayer.advanceToNextItem()
-        } else if let entry = queue.first(where: { $0.id == id }), let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: playing)
-            avPlayer.advanceToNextItem()
-        } else {
-            startFresh(at: id)
-            return
-        }
+        guard let resolved else { return nil }
+        deliveredQuality[entry.id] = resolved.quality
+        return AudioEnginePlayer.Item(id: id, open: resolved.open)
+    }
+
+    /// The engine moved to the next track by itself, without a gap.
+    private func engineAdvanced(to id: UUID) {
+        guard id != currentID else { return }
+        if let track = current { report(.stopped, track: track, position: duration) }
         currentID = id
         elapsed = 0
+        loadRetries[id] = nil
         syncBuffer()
-        if isPlaying { avPlayer.play() }
         didChangeTrack()
     }
 
-    /// Player items that haven't finished yet.
-    private var liveItems: [AVPlayerItem] {
-        avPlayer.items().filter { !endedItems.contains(ObjectIdentifier($0)) }
-    }
-
-    /// Brings the player's items in line with the queue: `[current, autoNext]`.
-    private func syncBuffer() {
-        let all = Set(avPlayer.items().map(ObjectIdentifier.init))
-        itemEntries = itemEntries.filter { all.contains($0.key) }
-        endedItems.formIntersection(all)
-
-        let live = liveItems
-        guard let playing = live.first else { return }
-        let wanted = autoNextID
-        var kept = false
-        for item in live.dropFirst() {
-            if !kept, let wanted, itemEntries[ObjectIdentifier(item)] == wanted {
-                kept = true
-            } else {
-                avPlayer.remove(item)
-                itemEntries[ObjectIdentifier(item)] = nil
-            }
-        }
-        if !kept, let wanted, let entry = queue.first(where: { $0.id == wanted }),
-           let item = makeItem(for: entry) {
-            avPlayer.insert(item, after: playing)
-        }
-    }
-
-    private func makeItem(for entry: QueueEntry) -> AVPlayerItem? {
-        let resolved = urlResolver?(entry.track)
-            ?? server?.directStreamURL(for: entry.track).map { (url: $0, quality: PlaybackQuality.original) }
-        guard let (url, quality) = resolved else { return nil }
-        deliveredQuality[entry.id] = quality
-        let item = PlexTranscodeLoader.handles(url)
-            ? AVPlayerItem(asset: transcodeLoader.asset(for: url))
-            : AVPlayerItem(asset: AVURLAsset(url: url, options: [
-                // Exact seeking in FLAC needs the whole file read: instant for a downloaded
-                // file, far too slow over the network (playback wouldn't start).
-                AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL,
-            ]))
-        item.preferredForwardBufferDuration = 30
-        itemEntries[ObjectIdentifier(item)] = entry.id
-        statusObservations[ObjectIdentifier(item)] = item.observe(\.status) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            Task { @MainActor in self?.itemFailed(item) }
-        }
-        attachNowPlayingMetadata(to: item, track: entry.track)
-        return item
-    }
-
-    /// An item that can't load. AVQueuePlayer drops it silently and plays the next one,
-    /// which would leave the old track's title on screen. Typical cause: starting a new
-    /// queue cancels the previous stream, and the next request lands on that dying
-    /// connection to the server (NSURLErrorNetworkConnectionLost, seen on device).
-    /// So: reload it, twice at most, then skip to the next track for real.
-    private func itemFailed(_ item: AVPlayerItem) {
-        let key = ObjectIdentifier(item)
-        statusObservations[key] = nil
-        guard let entryID = itemEntries[key] else { return }
-        let attempts = loadRetries[entryID, default: 0]
-
-        guard entryID == currentID else {
-            // The buffered next track: drop it and buffer it again.
-            avPlayer.remove(item)
-            itemEntries[key] = nil
-            if attempts < 2 {
-                loadRetries[entryID] = attempts + 1
-                syncBuffer()
-            }
-            return
-        }
-
-        if attempts < 2 {
-            loadRetries[entryID] = attempts + 1
-            let position = elapsed
-            // Silence the next track the queue player has jumped to meanwhile.
-            avPlayer.pause()
-            Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                guard currentID == entryID else { return }
-                startFresh(at: entryID)
-                if position > 1 { seek(to: position) }
-            }
-        } else if let next = autoNextID {
-            loadRetries[entryID] = nil
-            startFresh(at: next)
-        } else {
-            loadRetries[entryID] = nil
-            pause()
-        }
-    }
-
-    private func itemDidFinish(_ finished: ObjectIdentifier?) {
-        guard let finished, let finishedID = itemEntries[finished], finishedID == currentID else { return }
-        endedItems.insert(finished)
+    /// The last track ended: back to the top, paused, like Apple Music.
+    private func engineFinished() {
         if let track = current { report(.stopped, track: track, position: duration) }
-
-        guard let nextID = autoNextID else {
-            // End of the queue: back to the top, paused, like Apple Music.
-            isPlaying = false
-            elapsed = 0
-            avPlayer.pause()
-            if let first = queue.first { startFresh(at: first.id) }
-            return
-        }
-        // AVQueuePlayer moves on to the buffered item by itself.
-        currentID = nextID
+        isPlaying = false
         elapsed = 0
-        syncBuffer()
-        didChangeTrack()
+        if let first = queue.first { startFresh(at: first.id) }
+        updateNowPlaying()
+    }
+
+    /// A track that can't load or broke off (for the next track: once the current one
+    /// has played out). Typical cause: a dying connection to the server. Reload it from
+    /// where it was, twice at most, then move on.
+    private func engineFailed(_ id: UUID, _ error: Error) {
+        if id != currentID {
+            if let track = current { report(.stopped, track: track, position: duration) }
+            currentID = id
+            elapsed = 0
+        }
+        let attempts = loadRetries[id, default: 0]
+        if attempts < 2 {
+            loadRetries[id] = attempts + 1
+            let position = elapsed
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard currentID == id else { return }
+                startFresh(at: id, from: position)
+            }
+        } else {
+            loadRetries[id] = nil
+            if let next = autoNextID, next != id {
+                startFresh(at: next)
+            } else {
+                pause()
+            }
+        }
     }
 
     private func didChangeTrack() {
-        pendingSeek = nil
-        cautionTask?.cancel()
-        avPlayer.automaticallyWaitsToMinimizeStalling = true
         updateNowPlaying()
         loadArtwork()
         if isPlaying { report(.playing) }
@@ -521,8 +407,7 @@ final class PlayerModel {
         repeatMode = snapshot.repeatMode
         isPlaying = false
         let start = snapshot.entries.contains { $0.id == snapshot.currentID } ? snapshot.currentID : snapshot.entries[0].id
-        startFresh(at: start)
-        if snapshot.position > 1 { seek(to: snapshot.position) }
+        startFresh(at: start, from: snapshot.position > 1 ? snapshot.position : 0)
     }
 
     /// Saves right away (e.g. when the app goes to the background).
@@ -557,25 +442,65 @@ final class PlayerModel {
 
     // MARK: Observation
 
-    private func observePlayer() {
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time.seconds) }
+    private func observeEngine() {
+        engine.onAdvance = { [weak self] id in self?.engineAdvanced(to: id) }
+        engine.onFinish = { [weak self] in self?.engineFinished() }
+        engine.onFailure = { [weak self] id, error in self?.engineFailed(id, error) }
+        engine.onBuffering = { [weak self] buffering in
+            guard let self else { return }
+            self.isBuffering = buffering
+            if !buffering { self.elapsed = self.engine.currentTime }
+            self.updateNowPlaying()
         }
-        endObserver = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let finished = (note.object as AnyObject?).map(ObjectIdentifier.init)
-            MainActor.assumeIsolated { self?.itemDidFinish(finished) }
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                self?.tick()
+            }
         }
     }
 
-    private func tick(_ seconds: Double) {
-        guard seconds.isFinite, current != nil, pendingSeek == nil else { return }
-        elapsed = seconds
-        if isPlaying, Date.now.timeIntervalSince(lastTimelineReport) > 10 {
+    private func tick() {
+        guard current != nil, isPlaying, !isBuffering else { return }
+        elapsed = engine.currentTime
+        if Date.now.timeIntervalSince(lastTimelineReport) > 10 {
             report(.playing)
         }
+    }
+
+    /// What AVPlayer used to handle by itself: calls and other interruptions, and
+    /// headphones being unplugged.
+    private func observeAudioSession() {
+        #if os(iOS)
+        let center = NotificationCenter.default
+        sessionObservers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let info = note.userInfo
+            let type = (info?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = (info?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch type {
+                case .began:
+                    if self.isPlaying {
+                        self.pause()
+                        self.resumeAfterInterruption = true
+                    }
+                case .ended:
+                    if self.resumeAfterInterruption, options?.contains(.shouldResume) == true { self.resume() }
+                    self.resumeAfterInterruption = false
+                default:
+                    break
+                }
+            }
+        })
+        sessionObservers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            MainActor.assumeIsolated {
+                // Headphones out: stop, rather than carry on through the speaker.
+                if reason == .oldDeviceUnavailable, self?.isPlaying == true { self?.pause() }
+            }
+        })
+        #endif
     }
 
     private func activateAudioSession() {

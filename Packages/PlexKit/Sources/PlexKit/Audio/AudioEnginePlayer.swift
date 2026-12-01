@@ -77,6 +77,7 @@ public final class AudioEnginePlayer {
     /// Time shown while nothing plays (paused before the first render, while seeking).
     private var heldTime: TimeInterval = 0
     private var lastReportedItem: UUID?
+    private var pendingFailure: (UUID, Error)?
 
     private var producer: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
@@ -196,6 +197,7 @@ public final class AudioEnginePlayer {
         scheduledEnd = 0
         lastPlayed = 0
         allScheduled = false
+        pendingFailure = nil
         isBuffering = false
     }
 
@@ -271,8 +273,15 @@ public final class AudioEnginePlayer {
                     itemTime = 0
 
                 case .failed(let error):
-                    self.isBuffering = false
-                    self.onFailure?(track.id, error)
+                    if self.segments.isEmpty || track.id == self.segment(at: self.playedSample)?.itemID {
+                        self.isBuffering = false
+                        self.onFailure?(track.id, error)
+                    } else {
+                        // The next track failed while the current one still plays: let it
+                        // finish, then report.
+                        self.pendingFailure = (track.id, error)
+                        self.allScheduled = true
+                    }
                     return
                 }
             }
@@ -359,9 +368,14 @@ public final class AudioEnginePlayer {
         if allScheduled, scheduledEnd > 0, playedSample >= scheduledEnd {
             allScheduled = false
             heldTime = 0
-            isPlaying = false
             node.stop()
-            onFinish?()
+            if let (id, error) = pendingFailure {
+                pendingFailure = nil
+                onFailure?(id, error)
+            } else {
+                isPlaying = false
+                onFinish?()
+            }
         }
     }
 
