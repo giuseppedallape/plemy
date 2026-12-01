@@ -269,6 +269,33 @@ public struct PlexServerClient: Sendable {
 
     /// Plex only starts serving a transcode once a `decision` request was made for its
     /// session: call this before handing a transcoded URL to a downloader.
+    /// The original audio over HLS, kept lossless: Plex packs FLAC into fMP4 segments
+    /// at the source's bit depth and sample rate (24/96 stays 24/96).
+    ///
+    /// Why not the file itself: AVFoundation can't seek a streamed FLAC exactly. It
+    /// guesses a byte offset from the average bitrate, lands tens of seconds off and still
+    /// reports the requested time. HLS segments are indexed, so seeking is exact.
+    public func losslessStreamURL(for track: PlexMetadata, sessionID: String = UUID().uuidString) -> URL? {
+        let target = "add-transcode-target(type=musicProfile&context=streaming&protocol=hls&container=mp4&audioCodec=flac)"
+        return try? url("/music/:/transcode/universal/start.m3u8", query: [
+            URLQueryItem(name: "path", value: "/library/metadata/\(track.ratingKey)"),
+            URLQueryItem(name: "mediaIndex", value: "0"),
+            URLQueryItem(name: "partIndex", value: "0"),
+            URLQueryItem(name: "protocol", value: TranscodeProtocol.hls.rawValue),
+            URLQueryItem(name: "directPlay", value: "0"),
+            URLQueryItem(name: "directStream", value: "1"),
+            URLQueryItem(name: "directStreamAudio", value: "1"),
+            URLQueryItem(name: "session", value: sessionID),
+            URLQueryItem(name: "X-Plex-Session-Identifier", value: sessionID),
+            URLQueryItem(name: "X-Plex-Client-Identifier", value: client.identifier),
+            URLQueryItem(name: "X-Plex-Product", value: client.product),
+            URLQueryItem(name: "X-Plex-Platform", value: client.platform),
+            URLQueryItem(name: "X-Plex-Device", value: client.device),
+            URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: target),
+            URLQueryItem(name: "X-Plex-Token", value: token),
+        ])
+    }
+
     public func prepareTranscode(_ startURL: URL) async {
         guard var components = URLComponents(url: startURL, resolvingAgainstBaseURL: false) else { return }
         components.path = components.path.replacingOccurrences(
@@ -281,7 +308,10 @@ public struct PlexServerClient: Sendable {
 
     /// The URL to play or download `track` at `quality`.
     public func streamURL(for track: PlexMetadata, quality: PlaybackQuality, protocol transcodeProtocol: TranscodeProtocol = .hls) -> URL? {
-        guard let bitrate = quality.bitrate else { return directStreamURL(for: track) }
+        guard let bitrate = quality.bitrate else {
+            // Streaming the original: lossless HLS (exact seeking). A download keeps the file.
+            return transcodeProtocol == .hls ? losslessStreamURL(for: track) : directStreamURL(for: track)
+        }
         return transcodedStreamURL(for: track, bitrate: bitrate, protocol: transcodeProtocol)
     }
 

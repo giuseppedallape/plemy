@@ -62,7 +62,10 @@ final class WatchModel {
 
         player.urlResolver = { [downloads, settings, weak self] track in
             if let local = downloads.localURL(for: track) { return local }
-            return self?.server?.streamURL(for: track, quality: settings.streamingQuality)
+            let quality = settings.streamingQuality
+            // The original stays the file here: the watch has no seeking to make exact.
+            if quality.bitrate == nil { return self?.server?.directStreamURL(for: track) }
+            return self?.server?.streamURL(for: track, quality: quality)
         }
         bridge.onCredentials = { [weak self] token, serverID in self?.receive(token: token, serverID: serverID) }
         bridge.onDownloadRequest = { [weak self] keys in self?.requestDownloads(keys) }
