@@ -8,21 +8,21 @@ import Testing
 @Suite(.serialized) struct FLACTests {
 
     /// 12 s of noisy sweep, so frames vary in size. Written once per configuration.
-    static func makeFile(rate: Double, bits: Int, channels: Int = 2) throws -> URL {
+    static func makeFile(rate: Double, bits: Int, channels: Int = 2, variant: Int = 0) throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appending(path: "plemy-test-\(Int(rate))-\(bits)-\(channels).flac")
+            .appending(path: "plemy-test-\(Int(rate))-\(bits)-\(channels)-\(variant).flac")
         if FileManager.default.fileExists(atPath: url.path()) { return url }
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate,
                                    channels: AVAudioChannelCount(channels), interleaved: false)!
         let frames = AVAudioFrameCount(rate * 12)
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
         buffer.frameLength = frames
-        var seed: UInt64 = 42
+        var seed: UInt64 = 42 &+ UInt64(variant)
         for i in 0..<Int(frames) {
             let t = Double(i) / rate
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             let noise = Float(Int64(bitPattern: seed) >> 40) / Float(1 << 23) * 0.05
-            let value = Float(0.4 * sin(2 * .pi * (200 + 40 * t) * t)) + noise
+            let value = Float(0.4 * sin(2 * .pi * (200 + 40 * Double(variant + 1) * t) * t)) + noise
             for channel in 0..<channels { buffer.floatChannelData![channel][i] = channel == 0 ? value : -value * 0.5 }
         }
         do {
