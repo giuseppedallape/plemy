@@ -80,6 +80,11 @@ final class PlayerModel {
     /// Unshuffled order, to restore when shuffle is turned off.
     @ObservationIgnored private var originalOrder: [QueueEntry]?
     @ObservationIgnored private var timeObserver: Any?
+    /// Where a seek in flight is going. Until it lands the player still reports the old
+    /// time, which would pull the scrubber back for a moment.
+    @ObservationIgnored private var pendingSeek: TimeInterval?
+    /// Restores AVPlayer's stall protection a little after a seek.
+    @ObservationIgnored private var cautionTask: Task<Void, Never>?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var lastTimelineReport = Date.distantPast
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -174,9 +179,27 @@ final class PlayerModel {
     }
 
     func seek(to time: TimeInterval) {
+        pendingSeek = time
+        // After a jump AVPlayer waits to fill a comfortable buffer before playing: ten
+        // seconds and more on a hi-res stream Plex is still producing. Play as soon as the
+        // first segment is in, then go back to the cautious default.
+        avPlayer.automaticallyWaitsToMinimizeStalling = false
+        cautionTask?.cancel()
         // Exact: the default tolerance lands tens of seconds off in streamed FLAC while
         // reporting the requested time (the countdown then sat at -0:00 for half a minute).
-        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        avPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            // A newer seek supersedes this one (finished == false): keep waiting for that.
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, self.pendingSeek == time else { return }
+                self.pendingSeek = nil
+                self.cautionTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(8))
+                    guard !Task.isCancelled else { return }
+                    self?.avPlayer.automaticallyWaitsToMinimizeStalling = true
+                }
+            }
+        }
         elapsed = time
         updateNowPlaying()
         scheduleSave()
@@ -186,6 +209,7 @@ final class PlayerModel {
         if current != nil { report(.stopped) }
         avPlayer.pause()
         avPlayer.removeAllItems()
+        pendingSeek = nil
         itemEntries = [:]
         endedItems = []
         queue = []
@@ -475,6 +499,9 @@ final class PlayerModel {
     }
 
     private func didChangeTrack() {
+        pendingSeek = nil
+        cautionTask?.cancel()
+        avPlayer.automaticallyWaitsToMinimizeStalling = true
         updateNowPlaying()
         loadArtwork()
         if isPlaying { report(.playing) }
@@ -544,7 +571,7 @@ final class PlayerModel {
     }
 
     private func tick(_ seconds: Double) {
-        guard seconds.isFinite, current != nil else { return }
+        guard seconds.isFinite, current != nil, pendingSeek == nil else { return }
         elapsed = seconds
         if isPlaying, Date.now.timeIntervalSince(lastTimelineReport) > 10 {
             report(.playing)
@@ -571,3 +598,4 @@ final class PlayerModel {
         Task { try? await server.reportTimeline(track: track, state: state, position: position) }
     }
 }
+
