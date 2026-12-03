@@ -49,6 +49,7 @@ struct SignalPathView: View {
                         Image(systemName: verdict.isPerfect ? "checkmark.circle.fill" : "info.circle")
                             .foregroundStyle(verdict.isPerfect ? .green : .secondary)
                     }
+                    .listRowBackground(Self.rowBackground)
                 }
             }
             .navigationTitle("Signal Path")
@@ -72,7 +73,11 @@ struct SignalPathView: View {
         } label: {
             Label { title } icon: { Image(systemName: symbol) }
         }
+        .listRowBackground(Self.rowBackground)
     }
+
+    /// Lets the player's colour through, as Apple Music's sheets do.
+    private static let rowBackground = Color.white.opacity(0.1)
 
     private var sourceTitle: Text {
         Text(quality?.codec.uppercased() ?? "—")
