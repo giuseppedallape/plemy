@@ -33,11 +33,13 @@ struct MainTabView: View {
         .task {
             downloads.attach(to: library.server)
             player.attach(to: library.server)
-            player.urlResolver = { [downloads, settings, network, server = library.server] track in
+            player.sourceResolver = { [downloads, settings, network, server = library.server] track in
                 // Downloaded beats streaming; otherwise the quality for the current network.
-                if let local = downloads.localFile(for: track) { return local }
+                if let local = downloads.localFile(for: track) {
+                    return .init(open: server.audioSource(for: track, quality: local.quality, localFile: local.url), quality: local.quality)
+                }
                 let quality = network.isExpensive ? settings.cellularQuality : settings.wifiQuality
-                return server.streamURL(for: track, quality: quality).map { ($0, quality) }
+                return .init(open: server.audioSource(for: track, quality: quality, localFile: nil), quality: quality)
             }
             await player.restoreQueue(for: library.server.machineIdentifier)
         }

@@ -4,8 +4,6 @@ import SwiftUI
 /// The system AirPlay / output device picker.
 #if os(iOS)
 struct RoutePicker: UIViewRepresentable {
-    let player: AVPlayer
-
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.tintColor = .secondaryLabel
@@ -18,17 +16,12 @@ struct RoutePicker: UIViewRepresentable {
 }
 #else
 struct RoutePicker: NSViewRepresentable {
-    let player: AVPlayer
-
     func makeNSView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.player = player
         view.isRoutePickerButtonBordered = false
         return view
     }
 
-    func updateNSView(_ nsView: AVRoutePickerView, context: Context) {
-        nsView.player = player
-    }
+    func updateNSView(_ nsView: AVRoutePickerView, context: Context) {}
 }
 #endif

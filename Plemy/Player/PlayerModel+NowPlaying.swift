@@ -9,23 +9,9 @@ import AppKit
 
 /// Lock Screen, Dynamic Island, Control Center, menu bar and remote commands.
 ///
-/// - iOS: an `MPNowPlayingSession` bound to the player publishes playback state itself;
-///   each `AVPlayerItem` carries its own metadata. Publishing state by hand to
-///   `MPNowPlayingInfoCenter` leaves iOS thinking the app is paused.
-/// - macOS: `MPNowPlayingInfoCenter` with an explicit `playbackState`.
+/// Published to `MPNowPlayingInfoCenter` at every change of track, play state or
+/// position; the system runs the clock in between from the playback rate.
 extension PlayerModel {
-
-    func attachNowPlayingMetadata(to item: AVPlayerItem, track: PlexMetadata) {
-        #if os(iOS)
-        item.nowPlayingInfo = Self.metadata(for: track, artwork: artworkCache[track.artworkPath ?? ""])
-        if item.nowPlayingInfo?[MPMediaItemPropertyArtwork] == nil {
-            Task {
-                guard let artwork = await artwork(for: track) else { return }
-                item.nowPlayingInfo?[MPMediaItemPropertyArtwork] = artwork
-            }
-        }
-        #endif
-    }
 
     nonisolated static func metadata(for track: PlexMetadata, artwork: MPMediaItemArtwork?) -> [String: Any] {
         var info: [String: Any] = [
@@ -39,32 +25,33 @@ extension PlayerModel {
         return info
     }
 
-    /// macOS only: iOS publishes through `nowPlayingSession` automatically.
     func updateNowPlaying() {
-        #if os(macOS)
         let center = MPNowPlayingInfoCenter.default()
         guard let track = current else {
             center.nowPlayingInfo = nil
+            #if os(macOS)
             center.playbackState = .stopped
+            #endif
             return
         }
+        let running = isPlaying && !isBuffering
         var info = Self.metadata(for: track, artwork: artworkCache[track.artworkPath ?? ""])
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
-        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = running ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         center.nowPlayingInfo = info
+        #if os(macOS)
         center.playbackState = isPlaying ? .playing : .paused
         #endif
     }
 
     func loadArtwork() {
-        #if os(macOS)
         artworkTask?.cancel()
         guard let track = current else { return }
         artworkTask = Task {
             guard await artwork(for: track) != nil, !Task.isCancelled else { return }
             updateNowPlaying()
         }
-        #endif
     }
 
     func artwork(for track: PlexMetadata) async -> MPMediaItemArtwork? {

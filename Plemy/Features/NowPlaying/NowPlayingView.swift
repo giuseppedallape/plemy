@@ -381,7 +381,7 @@ struct NowPlayingView: View {
         HStack {
             panelButton(.lyrics, systemImage: "quote.bubble", label: "Lyrics")
             Spacer()
-            RoutePicker(player: player.avPlayer)
+            RoutePicker()
                 .frame(width: 44, height: 44)
             Spacer()
             panelButton(.queue, systemImage: "list.bullet", label: "Up Next")
