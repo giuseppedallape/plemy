@@ -292,7 +292,12 @@ struct NowPlayingView: View {
         .frame(width: column, height: height)
         .frame(maxWidth: .infinity)
         .sheet(isPresented: $showsSignalPath) {
+            // Set explicitly: the sheet inherits the player's dark scheme but would get
+            // the system's light background, white at first and black once pulled up.
             SignalPathView(quality: quality)
+                .scrollContentBackground(.hidden)
+                .environment(\.colorScheme, .dark)
+                .presentationBackground(pageColor.mix(with: .black, by: 0.45))
                 .presentationDetents([.medium, .large])
         }
     }
