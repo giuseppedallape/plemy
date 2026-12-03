@@ -127,6 +127,9 @@ import Testing
         player.onFinish = { finished = true }
         player.load(item(a), next: second)
         player.play()
+        // Offline rendering runs far faster than real time: let decoding get ahead, as it
+        // is in real playback, so the fade has its full length to work with.
+        try await Task.sleep(for: .milliseconds(500))
 
         var output: [[Float]] = [[], []]
         let total = Double(refA.frameLength + refB.frameLength) / rate
@@ -136,7 +139,7 @@ import Testing
         #expect(finished)
         let overlap = player.lastCrossfadeFrames
         // Between 2.5 and 3 s: what was left to schedule when the fade began.
-        #expect(overlap > Int(2.4 * rate) && overlap <= Int(3 * rate))
+        #expect(overlap > Int(2.4 * rate) && overlap <= Int(3 * rate), "overlap \(Double(overlap) / rate) s")
         let lengthA = Int(refA.frameLength), lengthB = Int(refB.frameLength)
         let mixStart = lengthA - overlap
         let outA = refA.floatChannelData![0], outB = refB.floatChannelData![0]
