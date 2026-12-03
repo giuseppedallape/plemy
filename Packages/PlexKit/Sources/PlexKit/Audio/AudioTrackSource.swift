@@ -81,3 +81,35 @@ public actor FileTrackSource: AudioTrackSource {
     }
 }
 #endif
+
+#if !os(watchOS)
+import Accelerate
+
+/// Another source with a fixed gain, for volume normalization.
+public actor GainedSource: AudioTrackSource {
+    private let base: any AudioTrackSource
+    public nonisolated let gain: Float
+
+    public init(_ base: any AudioTrackSource, gain: Float) {
+        self.base = base
+        self.gain = gain
+    }
+
+    public var format: AVAudioFormat { get async { await base.format } }
+
+    public func seek(to seconds: TimeInterval) async throws {
+        try await base.seek(to: seconds)
+    }
+
+    public func next() async throws -> PCMChunk? {
+        guard let chunk = try await base.next() else { return nil }
+        if gain != 1, let channels = chunk.buffer.floatChannelData {
+            var gain = gain
+            for channel in 0..<Int(chunk.buffer.format.channelCount) {
+                vDSP_vsmul(channels[channel], 1, &gain, channels[channel], 1, vDSP_Length(chunk.frames))
+            }
+        }
+        return chunk
+    }
+}
+#endif

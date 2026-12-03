@@ -20,10 +20,13 @@ import AVFoundation
 public final class AudioEnginePlayer {
     public struct Item: Sendable {
         public let id: UUID
+        /// Seconds of overlap with the track before it; 0 plays them back to back.
+        public var crossfade: TimeInterval
         public let open: @Sendable () async throws -> any AudioTrackSource
 
-        public init(id: UUID, open: @escaping @Sendable () async throws -> any AudioTrackSource) {
+        public init(id: UUID, crossfade: TimeInterval = 0, open: @escaping @Sendable () async throws -> any AudioTrackSource) {
             self.id = id
+            self.crossfade = crossfade
             self.open = open
         }
     }
@@ -60,7 +63,14 @@ public final class AudioEnginePlayer {
     /// starts decoding) when it's first needed.
     private struct Entry {
         let item: Item
+        /// Unique per entry: Repeat One lines up the same item twice.
+        let serial: Int
         var track: BufferedTrack?
+    }
+    private var serials = 0
+    private func entry(_ item: Item, track: BufferedTrack? = nil) -> Entry {
+        serials += 1
+        return Entry(item: item, serial: serials, track: track)
     }
     private var lineup: [Entry] = []
     /// Which entry of `lineup` is being scheduled on the node: 0, or 1 once the current
@@ -69,6 +79,7 @@ public final class AudioEnginePlayer {
 
     private struct Segment {
         var nodeSample: Int64
+        var serial: Int
         var itemID: UUID
         var itemTime: TimeInterval
         var rate: Double
@@ -83,6 +94,8 @@ public final class AudioEnginePlayer {
     /// Time shown while nothing plays (paused before the first render, while seeking).
     private var heldTime: TimeInterval = 0
     private var lastReportedItem: UUID?
+    private var lastReportedSerial = 0
+    private var ignoreConfigurationChangesUntil = Date.distantPast
     private var pendingFailure: (UUID, Error)?
 
     private var producer: Task<Void, Never>?
@@ -115,8 +128,9 @@ public final class AudioEnginePlayer {
         reset()
         heldTime = time
         lastReportedItem = item.id
-        lineup = [Entry(item: item, track: open(item, at: time))]
-        if let next { lineup.append(Entry(item: next)) }
+        lineup = [entry(item, track: open(item, at: time))]
+        lastReportedSerial = lineup[0].serial
+        if let next { lineup.append(entry(next)) }
         startProducer(at: time)
     }
 
@@ -128,7 +142,7 @@ public final class AudioEnginePlayer {
         if lineup.count > 1 {
             Self.close(lineup.removeLast().track)
         }
-        if let item { lineup.append(Entry(item: item)) }
+        if let item { lineup.append(entry(item)) }
         if alreadyFed {
             // The old next track is already on the node: replay the current one from here.
             feedIndex = 0
@@ -176,6 +190,7 @@ public final class AudioEnginePlayer {
         feedIndex = 0
         heldTime = time
         lastReportedItem = lineup[0].item.id
+        lastReportedSerial = lineup[0].serial
         if lineup[0].track == nil { lineup[0].track = open(lineup[0].item, at: time) }
         // The producer seeks first: until then the track still holds what it decoded
         // before (even "ended", near the end), and must not be read.
@@ -234,6 +249,19 @@ public final class AudioEnginePlayer {
                     continue
                 }
 
+                // Crossfade: once what's left of this track fits the overlap, mix it with
+                // the start of the next one.
+                if self.feedIndex + 1 < self.lineup.count, self.lineup[self.feedIndex + 1].item.crossfade > 0,
+                   await track.isFullyDecoded {
+                    let fade = self.lineup[self.feedIndex + 1].item.crossfade
+                    if self.lineup[self.feedIndex + 1].track == nil { self.openNext() }
+                    if await track.queuedDuration <= fade,
+                       await self.crossfade(from: track, generation: generation) {
+                        segmentStarted = true
+                        continue
+                    }
+                }
+
                 switch await track.poll() {
                 case .chunk(let chunk):
                     guard self.generation == generation else { return }
@@ -245,8 +273,8 @@ public final class AudioEnginePlayer {
                         self.reconnect(format)
                     }
                     if !segmentStarted {
-                        self.segments.append(Segment(nodeSample: self.scheduledEnd, itemID: track.id,
-                                                     itemTime: itemTime, rate: format.sampleRate))
+                        self.segments.append(Segment(nodeSample: self.scheduledEnd, serial: self.lineup[self.feedIndex].serial,
+                                                     itemID: track.id, itemTime: itemTime, rate: format.sampleRate))
                         segmentStarted = true
                     }
                     self.node.scheduleBuffer(chunk.buffer, completionHandler: nil)
@@ -297,8 +325,118 @@ public final class AudioEnginePlayer {
     }
 
     private func openNext() {
-        guard lineup.count > 1, lineup[1].track == nil else { return }
-        lineup[1].track = open(lineup[1].item)
+        let index = feedIndex + 1
+        guard index < lineup.count, lineup[index].track == nil else { return }
+        lineup[index].track = open(lineup[index].item)
+    }
+
+    /// Frames mixed by the last crossfade (tests).
+    private(set) var lastCrossfadeFrames = 0
+
+    /// Mixes the rest of `track` with the start of the next track and schedules it;
+    /// the next track becomes the one being fed. `false` when it can't happen (the next
+    /// track isn't ready in time, failed, or has another format): the current track is
+    /// then left as it was, to end normally.
+    private func crossfade(from track: BufferedTrack, generation: Int) async -> Bool {
+        let nextIndex = feedIndex + 1
+        guard nextIndex < lineup.count, let next = lineup[nextIndex].track else { return false }
+
+        // Everything left of the current track.
+        var tail: [PCMChunk] = []
+        while case .chunk(let chunk) = await track.poll() { tail.append(chunk) }
+        let tailFrames = tail.reduce(0) { $0 + $1.frames }
+        guard let format = tail.first?.buffer.format, tailFrames > 0 else {
+            await track.pushBack(tail)
+            return false
+        }
+
+        // As much of the next track, while what's scheduled still plays.
+        var head: [PCMChunk] = []
+        var headFrames = 0
+        var giveUp = false
+        var nextEnded = false
+        while headFrames < tailFrames, !giveUp, !nextEnded {
+            guard self.generation == generation else { return false }
+            switch await next.poll() {
+            case .chunk(let chunk): head.append(chunk); headFrames += chunk.frames
+            case .ended: nextEnded = true; giveUp = headFrames == 0
+            case .failed: giveUp = true
+            case .empty:
+                let ahead = Double(scheduledEnd - playedSample) / format.sampleRate
+                if ahead < lowWater + 0.2 { giveUp = true } else { try? await Task.sleep(for: .milliseconds(20)) }
+            }
+        }
+        let sameFormat = head.allSatisfy { Self.sameStream($0.buffer.format, format) }
+        let frames = min(tailFrames, headFrames)
+        guard !giveUp, sameFormat, headFrames > 0, self.generation == generation,
+              let mixed = Self.mix(tail: tail, head: head, frames: frames, format: format) else {
+            await next.pushBack(head)
+            await track.pushBack(tail)
+            return false
+        }
+
+        // The next track starts where the mix starts (after any unmixed bit of the tail).
+        let mixStart = scheduledEnd + Int64(tailFrames - frames)
+        segments.append(Segment(nodeSample: mixStart, serial: lineup[nextIndex].serial, itemID: next.id,
+                                itemTime: 0, rate: format.sampleRate))
+        for buffer in [mixed.overlap, mixed.rest].compactMap({ $0 }) {
+            node.scheduleBuffer(buffer, completionHandler: nil)
+            scheduledEnd += Int64(buffer.frameLength)
+        }
+        lastCrossfadeFrames = frames
+        feedIndex = nextIndex
+        return true
+    }
+
+    /// Equal-power crossfade of the end of one track into the start of the next.
+    /// `rest` is what's left of either side after the overlap.
+    static func mix(tail: [PCMChunk], head: [PCMChunk], frames: Int, format: AVAudioFormat)
+        -> (overlap: AVAudioPCMBuffer, rest: AVAudioPCMBuffer?)? {
+        guard let a = concat(tail, format: format), let b = concat(head, format: format),
+              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return nil }
+        out.frameLength = AVAudioFrameCount(frames)
+        let aStart = Int(a.frameLength) - frames
+        for channel in 0..<Int(format.channelCount) {
+            let src = a.floatChannelData![channel], dst = b.floatChannelData![channel], o = out.floatChannelData![channel]
+            for i in 0..<frames {
+                let t = (Float(i) + 0.5) / Float(frames)
+                o[i] = src[aStart + i] * cos(t * .pi / 2) + dst[i] * sin(t * .pi / 2)
+            }
+        }
+        // A longer tail than head (a very short next track) isn't mixed: play it first.
+        var rest: AVAudioPCMBuffer?
+        let leftover = Int(b.frameLength) - frames
+        if leftover > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(leftover)) {
+            buffer.frameLength = AVAudioFrameCount(leftover)
+            for channel in 0..<Int(format.channelCount) {
+                buffer.floatChannelData![channel].update(from: b.floatChannelData![channel] + frames, count: leftover)
+            }
+            rest = buffer
+        }
+        if aStart > 0, let before = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(aStart + frames)) {
+            // Prepend the unmixed part of the tail to the overlap.
+            before.frameLength = AVAudioFrameCount(aStart + frames)
+            for channel in 0..<Int(format.channelCount) {
+                before.floatChannelData![channel].update(from: a.floatChannelData![channel], count: aStart)
+                (before.floatChannelData![channel] + aStart).update(from: out.floatChannelData![channel], count: frames)
+            }
+            return (before, rest)
+        }
+        return (out, rest)
+    }
+
+    static func concat(_ chunks: [PCMChunk], format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let total = chunks.reduce(0) { $0 + $1.frames }
+        guard total > 0, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(total)) else { return nil }
+        var offset = 0
+        for chunk in chunks {
+            for channel in 0..<Int(format.channelCount) {
+                (out.floatChannelData![channel] + offset).update(from: chunk.buffer.floatChannelData![channel], count: chunk.frames)
+            }
+            offset += chunk.frames
+        }
+        out.frameLength = AVAudioFrameCount(total)
+        return out
     }
 
     /// Waits until everything scheduled has played.
@@ -308,7 +446,23 @@ public final class AudioEnginePlayer {
         }
     }
 
+    /// What the node plays: the decoded track's format.
+    public var outputFormat: AVAudioFormat? { connectedFormat }
+    /// The hardware's rate (what reaches the speakers or the DAC).
+    public var hardwareSampleRate: Double { engine.outputNode.outputFormat(forBus: 0).sampleRate }
+
     private func reconnect(_ format: AVAudioFormat) {
+        #if os(iOS)
+        // Ask the hardware for the track's rate before (re)starting, so nothing gets
+        // resampled where the route allows it (USB DACs, wired). Bluetooth and AirPlay
+        // keep their own rate.
+        let session = AVAudioSession.sharedInstance()
+        if session.sampleRate != format.sampleRate {
+            ignoreConfigurationChangesUntil = .now + 1.5
+            engine.stop()
+            try? session.setPreferredSampleRate(format.sampleRate)
+        }
+        #endif
         node.stop()
         engine.disconnectNodeOutput(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -316,14 +470,11 @@ public final class AudioEnginePlayer {
         // A stopped node counts from zero again; keep the track's place on the timeline.
         let shift = scheduledEnd
         segments = segments.compactMap { segment in
-            segment.nodeSample >= shift ? Segment(nodeSample: segment.nodeSample - shift, itemID: segment.itemID,
-                                                  itemTime: segment.itemTime, rate: segment.rate) : nil
+            segment.nodeSample >= shift ? Segment(nodeSample: segment.nodeSample - shift, serial: segment.serial,
+                                                  itemID: segment.itemID, itemTime: segment.itemTime, rate: segment.rate) : nil
         }
         scheduledEnd = 0
         lastPlayed = 0
-        #if os(iOS)
-        try? AVAudioSession.sharedInstance().setPreferredSampleRate(format.sampleRate)
-        #endif
         if isPlaying {
             startEngine()
             node.play()
@@ -366,11 +517,13 @@ public final class AudioEnginePlayer {
 
     private func tick() {
         guard isPlaying else { return }
-        if let id = segment(at: playedSample)?.itemID, id != lastReportedItem {
+        if let playing = segment(at: playedSample), playing.serial != lastReportedSerial {
+            let id = playing.itemID
+            lastReportedSerial = playing.serial
             lastReportedItem = id
             // Earlier tracks are done: forget their segments and close them.
-            if let index = segments.firstIndex(where: { $0.itemID == id }) { segments.removeFirst(index) }
-            if let index = lineup.firstIndex(where: { $0.item.id == id }), index > 0 {
+            if let index = segments.firstIndex(where: { $0.serial == playing.serial }) { segments.removeFirst(index) }
+            if let index = lineup.firstIndex(where: { $0.serial == playing.serial }), index > 0 {
                 for entry in lineup[..<index] { Self.close(entry.track) }
                 lineup.removeFirst(index)
                 feedIndex = max(0, feedIndex - index)
@@ -417,6 +570,11 @@ public final class AudioEnginePlayer {
 
     /// Route or hardware change: the engine stopped and dropped its buffers.
     private func engineConfigurationChanged() {
+        // Our own sample rate change: the engine is restarted right after anyway.
+        if Date.now < ignoreConfigurationChangesUntil {
+            if isPlaying, !engine.isRunning { startEngine(); node.play() }
+            return
+        }
         guard currentItemID != nil else { return }
         let time = currentTime
         connectedFormat = nil

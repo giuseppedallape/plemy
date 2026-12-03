@@ -18,6 +18,14 @@ final class AppSettings {
     var downloadOverCellular: Bool {
         didSet { save(downloadOverCellular, Keys.downloadOverCellular) }
     }
+    /// Brings every track to the same loudness (Plex's analysis), like Sound Check.
+    var normalizesVolume: Bool {
+        didSet { save(normalizesVolume, Keys.normalizesVolume) }
+    }
+    /// Seconds of overlap between tracks of different albums; 0 is off (gapless).
+    var crossfade: Double {
+        didSet { save(crossfade, Keys.crossfade) }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -26,6 +34,8 @@ final class AppSettings {
         static let cellularQuality = "settings.streaming.cellular"
         static let downloadQuality = "settings.downloads.quality"
         static let downloadOverCellular = "settings.downloads.cellular"
+        static let normalizesVolume = "settings.playback.normalize"
+        static let crossfade = "settings.playback.crossfade"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -37,6 +47,8 @@ final class AppSettings {
         cellularQuality = quality(Keys.cellularQuality, .high)
         downloadQuality = quality(Keys.downloadQuality, .original)
         downloadOverCellular = defaults.object(forKey: Keys.downloadOverCellular) as? Bool ?? false
+        normalizesVolume = defaults.object(forKey: Keys.normalizesVolume) as? Bool ?? true
+        crossfade = defaults.object(forKey: Keys.crossfade) as? Double ?? 0
     }
 
     private func save(_ value: Any, _ key: String) {

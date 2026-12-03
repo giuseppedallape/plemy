@@ -41,6 +41,7 @@ struct MainTabView: View {
                 let quality = network.isExpensive ? settings.cellularQuality : settings.wifiQuality
                 return .init(open: server.audioSource(for: track, quality: quality, localFile: nil), quality: quality)
             }
+            player.options = { [settings] in (settings.normalizesVolume, settings.crossfade) }
             await player.restoreQueue(for: library.server.machineIdentifier)
         }
         .onChange(of: scenePhase) { _, phase in

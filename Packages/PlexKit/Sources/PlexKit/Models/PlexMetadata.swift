@@ -220,4 +220,39 @@ public struct PlexStream: Codable, Sendable, Hashable {
     public let bitDepth: Int?
     public let samplingRate: Int?
     public let bitrate: Int?
+    /// Loudness analysis (audio streams, once the server has analysed the track).
+    public let loudness: Double?
+    public let gain: Double?
+    public let albumGain: Double?
+    public let peak: Double?
+    public let albumPeak: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, streamType, format, provider, codec, channels, bitDepth, samplingRate, bitrate
+        case loudness, gain, albumGain, peak, albumPeak
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(Int.self, forKey: .id)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        streamType = try c.decodeIfPresent(Int.self, forKey: .streamType)
+        format = try c.decodeIfPresent(String.self, forKey: .format)
+        provider = try c.decodeIfPresent(String.self, forKey: .provider)
+        codec = try c.decodeIfPresent(String.self, forKey: .codec)
+        channels = try c.decodeIfPresent(Int.self, forKey: .channels)
+        bitDepth = try c.decodeIfPresent(Int.self, forKey: .bitDepth)
+        samplingRate = try c.decodeIfPresent(Int.self, forKey: .samplingRate)
+        bitrate = try c.decodeIfPresent(Int.self, forKey: .bitrate)
+        // Plex sends these as strings ("-6.68").
+        func number(_ key: CodingKeys) -> Double? {
+            if let value = try? c.decodeIfPresent(Double.self, forKey: key) { return value }
+            return (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.flatMap(Double.init) }
+        }
+        loudness = number(.loudness)
+        gain = number(.gain)
+        albumGain = number(.albumGain)
+        peak = number(.peak)
+        albumPeak = number(.albumPeak)
+    }
 }

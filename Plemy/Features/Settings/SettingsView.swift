@@ -47,6 +47,24 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle(isOn: $settings.normalizesVolume) {
+                    Label("Normalize Volume", systemImage: "speaker.wave.2")
+                }
+                Picker(selection: $settings.crossfade) {
+                    Text("Off").tag(0.0)
+                    ForEach([2.0, 4, 6, 8, 10, 12], id: \.self) { seconds in
+                        Text("\(Int(seconds)) s").tag(seconds)
+                    }
+                } label: {
+                    Label("Crossfade", systemImage: "arrow.left.arrow.right")
+                }
+            } header: {
+                Text("Playback")
+            } footer: {
+                Text("Normalize Volume brings every song to the same loudness, using your Plex server's analysis; songs of the same album keep their balance. Crossfade blends songs into each other, but never two songs of the same album.")
+            }
+
+            Section {
                 Picker(selection: $settings.downloadQuality) {
                     qualityOptions
                 } label: {

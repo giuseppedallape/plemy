@@ -38,6 +38,16 @@
         }
       }
     },
+    "%lld s" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        }
+      }
+    },
     "%lld songs" : {
       "localizations" : {
         "en" : {
@@ -248,6 +258,26 @@
         }
       }
     },
+    "AirPlay" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirPlay"
+          }
+        }
+      }
+    },
+    "AirPlay carries lossless audio, at the resolution the AirPlay protocol uses rather than the file's." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirPlay trasmette audio lossless, alla risoluzione del protocollo AirPlay e non a quella del file."
+          }
+        }
+      }
+    },
     "Album" : {
       "localizations" : {
         "it" : {
@@ -338,12 +368,52 @@
         }
       }
     },
+    "Bit-perfect" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bit-perfect"
+          }
+        }
+      }
+    },
+    "Bluetooth" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth"
+          }
+        }
+      }
+    },
+    "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable (USB-C on AirPods Max)." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Bluetooth trasmette audio compresso (AAC), qualunque sia la sorgente. Per il lossless collega via cavo (USB-C sulle AirPods Max)."
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annulla"
+          }
+        }
+      }
+    },
+    "CarPlay" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CarPlay"
           }
         }
       }
@@ -448,6 +518,16 @@
         }
       }
     },
+    "Converted by the server" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertito dal server"
+          }
+        }
+      }
+    },
     "Couldn't Load" : {
       "localizations" : {
         "it" : {
@@ -468,6 +548,16 @@
         }
       }
     },
+    "Crossfade" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crossfade"
+          }
+        }
+      }
+    },
     "Data Saver · 128 kbps" : {
       "localizations" : {
         "it" : {
@@ -478,12 +568,32 @@
         }
       }
     },
+    "Decoded lossless" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decodificato lossless"
+          }
+        }
+      }
+    },
     "Disc %lld" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disco %lld"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fine"
           }
         }
       }
@@ -578,6 +688,16 @@
         }
       }
     },
+    "Every sample of the file reaches the output untouched." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni campione del file arriva all'uscita intatto."
+          }
+        }
+      }
+    },
     "Favorites" : {
       "localizations" : {
         "it" : {
@@ -594,6 +714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trova artisti, album, brani e playlist."
+          }
+        }
+      }
+    },
+    "HDMI" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDMI"
           }
         }
       }
@@ -668,6 +798,46 @@
         }
       }
     },
+    "Lossless up to the phone" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless fino al telefono"
+          }
+        }
+      }
+    },
+    "Lossless, level adjusted" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless, volume regolato"
+          }
+        }
+      }
+    },
+    "Lossless, resampled" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless, ricampionato"
+          }
+        }
+      }
+    },
+    "Lossy along the way" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compresso lungo il percorso"
+          }
+        }
+      }
+    },
     "Lyrics" : {
       "localizations" : {
         "it" : {
@@ -684,6 +854,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Altro"
+          }
+        }
+      }
+    },
+    "MP3 · %lld kbps" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP3 · %lld kbps"
           }
         }
       }
@@ -728,6 +908,16 @@
         }
       }
     },
+    "No lyrics for this song" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun testo per questo brano"
+          }
+        }
+      }
+    },
     "No Playlists" : {
       "localizations" : {
         "it" : {
@@ -748,16 +938,6 @@
         }
       }
     },
-    "No lyrics for this song" : {
-      "localizations" : {
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessun testo per questo brano"
-          }
-        }
-      }
-    },
     "Normal · 192 kbps" : {
       "localizations" : {
         "it" : {
@@ -768,12 +948,52 @@
         }
       }
     },
+    "Normalization changes the volume, so the samples aren't bit-perfect. Turn it off in Settings for a bit-perfect signal." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La normalizzazione cambia il volume, quindi i campioni non sono bit-perfect. Disattivala nelle Impostazioni per un segnale bit-perfect."
+          }
+        }
+      }
+    },
+    "Normalize Volume" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalizza volume"
+          }
+        }
+      }
+    },
+    "Normalize Volume brings every song to the same loudness, using your Plex server's analysis; songs of the same album keep their balance. Crossfade blends songs into each other, but never two songs of the same album." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalizza volume porta tutti i brani allo stesso volume percepito, usando l'analisi del server Plex; i brani dello stesso album mantengono i loro rapporti. Il crossfade fonde un brano nel successivo, ma mai due brani dello stesso album."
+          }
+        }
+      }
+    },
     "Not Playing" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nessuna riproduzione"
+          }
+        }
+      }
+    },
+    "Nothing converted" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna conversione"
           }
         }
       }
@@ -868,6 +1088,26 @@
         }
       }
     },
+    "Output" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uscita"
+          }
+        }
+      }
+    },
+    "Output rate" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequenza in uscita"
+          }
+        }
+      }
+    },
     "Pause" : {
       "localizations" : {
         "it" : {
@@ -894,6 +1134,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Riproduci dopo"
+          }
+        }
+      }
+    },
+    "Playback" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduzione"
           }
         }
       }
@@ -964,6 +1214,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Precedente"
+          }
+        }
+      }
+    },
+    "Processing" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elaborazione"
           }
         }
       }
@@ -1108,6 +1368,16 @@
         }
       }
     },
+    "Resampled" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricampionato"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "it" : {
@@ -1178,6 +1448,16 @@
         }
       }
     },
+    "Shows the signal path" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il percorso del segnale"
+          }
+        }
+      }
+    },
     "Shuffle" : {
       "localizations" : {
         "it" : {
@@ -1204,6 +1484,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esci"
+          }
+        }
+      }
+    },
+    "Signal Path" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Percorso del segnale"
           }
         }
       }
@@ -1248,12 +1538,22 @@
         }
       }
     },
-    "Storage Used" : {
+    "Source" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spazio utilizzato"
+            "value" : "Sorgente"
+          }
+        }
+      }
+    },
+    "Speaker" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altoparlante"
           }
         }
       }
@@ -1268,12 +1568,42 @@
         }
       }
     },
+    "Storage Used" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spazio utilizzato"
+          }
+        }
+      }
+    },
     "Streaming Quality" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qualità dello streaming"
+          }
+        }
+      }
+    },
+    "System output" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uscita di sistema"
+          }
+        }
+      }
+    },
+    "The file plays untouched, but this output compresses the sound again on its way." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file viene riprodotto intatto, ma questa uscita comprime di nuovo il suono lungo la strada."
           }
         }
       }
@@ -1338,6 +1668,26 @@
         }
       }
     },
+    "The source or the stream is compressed with loss." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sorgente o lo streaming sono compressi con perdita."
+          }
+        }
+      }
+    },
+    "This output works at another sample rate, so the sound is converted to it." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa uscita lavora a un'altra frequenza di campionamento, quindi il suono viene convertito."
+          }
+        }
+      }
+    },
     "This Plex account has no servers you can access." : {
       "localizations" : {
         "it" : {
@@ -1388,6 +1738,26 @@
         }
       }
     },
+    "USB" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB"
+          }
+        }
+      }
+    },
+    "USB audio: the hardware follows the song's sample rate when it supports it." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio USB: l'hardware segue la frequenza del brano quando la supporta."
+          }
+        }
+      }
+    },
     "Version" : {
       "localizations" : {
         "it" : {
@@ -1408,6 +1778,16 @@
         }
       }
     },
+    "Volume normalized" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume normalizzato"
+          }
+        }
+      }
+    },
     "Welcome to Plemy" : {
       "localizations" : {
         "it" : {
@@ -1424,6 +1804,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wi-Fi"
+          }
+        }
+      }
+    },
+    "Wired" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cavo"
           }
         }
       }

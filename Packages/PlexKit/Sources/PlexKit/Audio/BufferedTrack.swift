@@ -26,7 +26,7 @@ actor BufferedTrack {
     private var epoch = 0
     private(set) var format: AVAudioFormat?
 
-    init(id: UUID, aheadLimit: TimeInterval = 12, open: @escaping @Sendable () async throws -> any AudioTrackSource) {
+    init(id: UUID, aheadLimit: TimeInterval = 15, open: @escaping @Sendable () async throws -> any AudioTrackSource) {
         self.id = id
         self.aheadLimit = aheadLimit
         self.open = open
@@ -51,6 +51,14 @@ actor BufferedTrack {
 
     /// Whether everything is decoded (time to warm up the next track).
     var isFullyDecoded: Bool { decodedToEnd }
+    /// Audio decoded and not yet taken.
+    var queuedDuration: TimeInterval { queued }
+
+    /// Puts chunks back in front, in order (a crossfade that couldn't happen).
+    func pushBack(_ chunks: [PCMChunk]) {
+        queue.insert(contentsOf: chunks, at: 0)
+        queued += chunks.reduce(0) { $0 + $1.duration }
+    }
     var isStarted: Bool { fill != nil }
 
     func poll() -> Poll {

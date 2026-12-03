@@ -68,6 +68,18 @@ final class PlayerModel {
         let quality: PlaybackQuality
     }
 
+    /// Normalization and crossfade, read from the settings by the app shell.
+    @ObservationIgnored var options: () -> (normalizesVolume: Bool, crossfade: TimeInterval) = { (false, 0) }
+
+    /// The normalization gain applied to each queue entry, in dB (signal path view).
+    private(set) var appliedGain: [UUID: Double] = [:]
+
+    var currentAppliedGain: Double? { currentID.flatMap { appliedGain[$0] } }
+
+    /// What the engine actually plays and where it goes.
+    var outputFormat: AVAudioFormat? { engine.outputFormat }
+    var hardwareSampleRate: Double { engine.hardwareSampleRate }
+
     /// The quality each queue entry is actually delivered at (for the Now Playing badge).
     private(set) var deliveredQuality: [UUID: PlaybackQuality] = [:]
 
@@ -308,12 +320,12 @@ final class PlayerModel {
     private func startFresh(at id: UUID, from time: TimeInterval = 0) {
         currentID = id
         elapsed = time
-        guard let item = makeItem(id) else {
+        guard let item = makeItem(id, after: nil) else {
             engine.stop()
             didChangeTrack()
             return
         }
-        engine.load(item, at: time, next: autoNextID.flatMap(makeItem))
+        engine.load(item, at: time, next: autoNextID.flatMap { makeItem($0, after: id) })
         if isPlaying { engine.play() }
         didChangeTrack()
     }
@@ -326,22 +338,53 @@ final class PlayerModel {
     /// Tells the engine what plays after the current track.
     private func syncBuffer() {
         guard currentID != nil else { return }
-        engine.setNext(autoNextID.flatMap(makeItem))
+        engine.setNext(autoNextID.flatMap { makeItem($0, after: currentID) })
     }
 
-    private func makeItem(_ id: UUID) -> AudioEnginePlayer.Item? {
-        guard let entry = queue.first(where: { $0.id == id }) else { return nil }
+    /// The engine item for queue entry `id`, played after `previous` (for the crossfade).
+    private func makeItem(_ id: UUID, after previous: UUID?) -> AudioEnginePlayer.Item? {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return nil }
+        let entry = queue[index]
         let resolved = sourceResolver?(entry.track) ?? server.map {
             ResolvedSource(open: $0.audioSource(for: entry.track, quality: .original, localFile: nil), quality: .original)
         }
         guard let resolved else { return nil }
         deliveredQuality[entry.id] = resolved.quality
-        return AudioEnginePlayer.Item(id: id, open: resolved.open)
+
+        let options = options()
+        let album = entry.track.parentRatingKey
+        let previousTrack = previous.flatMap { previous in queue.first { $0.id == previous }?.track }
+        // Tracks of one album keep their transitions (gapless), whatever the setting.
+        let sameAlbumAsPrevious = album != nil && previousTrack?.parentRatingKey == album
+        let crossfade = options.crossfade > 0 && previousTrack != nil && !sameAlbumAsPrevious ? options.crossfade : 0
+        // Album mode when a neighbour in the queue is from the same album: the album
+        // keeps its own balance between tracks.
+        let neighbours = [index > 0 ? queue[index - 1] : nil, index + 1 < queue.count ? queue[index + 1] : nil]
+        let albumMode = album != nil && neighbours.contains { $0?.track.parentRatingKey == album }
+
+        let base = resolved.open
+        guard options.normalizesVolume, let server else {
+            appliedGain[id] = nil
+            return AudioEnginePlayer.Item(id: id, crossfade: crossfade, open: base)
+        }
+        let track = entry.track
+        let open: @Sendable () async throws -> any AudioTrackSource = { [weak self] in
+            async let source = base()
+            guard let loudness = await server.loudness(for: track) else { return try await source }
+            let db = loudness.gainDB(albumMode: albumMode)
+            await self?.recordGain(db, for: id)
+            return GainedSource(try await source, gain: Float(pow(10, db / 20)))
+        }
+        return AudioEnginePlayer.Item(id: id, crossfade: crossfade, open: open)
+    }
+
+    private func recordGain(_ db: Double, for id: UUID) {
+        appliedGain[id] = db
     }
 
     /// The engine moved to the next track by itself, without a gap.
     private func engineAdvanced(to id: UUID) {
-        guard id != currentID else { return }
+        // The same id again is Repeat One starting over.
         if let track = current { report(.stopped, track: track, position: duration) }
         currentID = id
         elapsed = 0

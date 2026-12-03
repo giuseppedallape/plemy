@@ -26,6 +26,7 @@ struct NowPlayingView: View {
     @State private var nextTaps = 0
     @State private var previousTaps = 0
     @State private var quality: AudioQuality?
+    @State private var showsSignalPath = false
     @State private var palette: ArtworkPalette?
 
     /// Lyrics of the current track: nil while loading, `.some(nil)` when it has none.
@@ -257,13 +258,17 @@ struct NowPlayingView: View {
     private func transport(column: CGFloat, height: CGFloat) -> some View {
         ZStack(alignment: .top) {
             PlaybackScrubber(elapsed: player.elapsed, duration: player.duration) {
-                if let delivered = player.currentDeliveredQuality, delivered != .original {
-                    StreamQualityBadge(quality: delivered)
-                        .transition(.opacity)
-                } else if let quality {
-                    AudioQualityBadge(quality: quality)
-                        .transition(.opacity)
+                // Tap: the signal path.
+                Button { showsSignalPath = true } label: {
+                    if let delivered = player.currentDeliveredQuality, delivered != .original {
+                        StreamQualityBadge(quality: delivered)
+                    } else if let quality {
+                        AudioQualityBadge(quality: quality)
+                    }
                 }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+                .accessibilityHint(Text("Shows the signal path"))
             } onSeek: {
                 player.seek(to: $0)
             }
@@ -286,6 +291,10 @@ struct NowPlayingView: View {
         }
         .frame(width: column, height: height)
         .frame(maxWidth: .infinity)
+        .sheet(isPresented: $showsSignalPath) {
+            SignalPathView(quality: quality)
+                .presentationDetents([.medium, .large])
+        }
     }
 
     private func trackTitles(titleFont: Font, subtitleFont: Font) -> some View {
