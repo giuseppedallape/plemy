@@ -126,19 +126,21 @@ struct OutputRoute {
         // A USB device can report itself as plain headphones (AirPods Max on the cable
         // do): its USB audio engine gives it away.
         let isUSB = port.portType == .usbAudio || port.uid.hasPrefix("AppleUSBAudioEngine")
+        // The device's own symbol (AirPods Max, HomePod…), else the one for its kind.
+        let device = OutputDeviceSymbol.symbol(for: port)
         if isUSB {
-            return OutputRoute(name: port.portName, kind: "USB", symbol: "cable.connector", isLossy: false,
+            return OutputRoute(name: port.portName, kind: "USB", symbol: device ?? "cable.connector", isLossy: false,
                                note: "USB audio: the hardware follows the song's sample rate when it supports it.")
         }
         switch port.portType {
         case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP:
-            return OutputRoute(name: port.portName, kind: "Bluetooth", symbol: "headphones", isLossy: true,
+            return OutputRoute(name: port.portName, kind: "Bluetooth", symbol: device ?? "headphones", isLossy: true,
                                note: "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable: on AirPods Max with USB-C, plug in the cable and choose \u{201C}USB audio\u{201D} among the outputs, or turn Bluetooth off.")
         case .airPlay:
-            return OutputRoute(name: port.portName, kind: "AirPlay", symbol: "airplayaudio", isLossy: false,
+            return OutputRoute(name: port.portName, kind: "AirPlay", symbol: device ?? "airplayaudio", isLossy: false,
                                note: "AirPlay carries lossless audio, at the resolution the AirPlay protocol uses rather than the file's.")
         case .headphones, .lineOut:
-            return OutputRoute(name: port.portName, kind: "Wired", symbol: "headphones", isLossy: false)
+            return OutputRoute(name: port.portName, kind: "Wired", symbol: device ?? "headphones", isLossy: false)
         case .HDMI:
             return OutputRoute(name: port.portName, kind: "HDMI", symbol: "tv", isLossy: false)
         case .builtInSpeaker:
