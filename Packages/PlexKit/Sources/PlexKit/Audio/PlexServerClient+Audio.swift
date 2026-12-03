@@ -20,8 +20,12 @@ extension PlexServerClient {
         let bitrate = quality.bitrate ?? 320
         let server = self
         return {
-            ProgressiveTrackSource.plexTranscode(session: server.http.session) { offset in
-                server.transcodedStreamURL(for: track, bitrate: bitrate, protocol: .http, offset: offset)
+            // One transcode session per stream: a seek ends the previous one, and so does
+            // dropping the track (the sessions object goes with the source).
+            let sessions = TranscodeSessions(server: server)
+            return ProgressiveTrackSource.plexTranscode(session: server.http.session) { offset in
+                server.transcodedStreamURL(for: track, bitrate: bitrate, protocol: .http,
+                                           sessionID: sessions.next(), offset: offset)
             } prepare: { url in
                 await server.prepareTranscode(url)
             }
@@ -31,6 +35,35 @@ extension PlexServerClient {
 #endif
 
 #if !os(watchOS)
+/// The transcode sessions one track opens, one at a time.
+final class TranscodeSessions: @unchecked Sendable {
+    private let server: PlexServerClient
+    private let lock = NSLock()
+    private var current: String?
+
+    init(server: PlexServerClient) { self.server = server }
+
+    /// A new session ID, ending the previous session.
+    func next() -> String {
+        let id = UUID().uuidString
+        let previous = lock.withLock { () -> String? in
+            defer { current = id }
+            return current
+        }
+        if let previous { stop(previous) }
+        return id
+    }
+
+    deinit {
+        if let current { stop(current) }
+    }
+
+    private func stop(_ id: String) {
+        let server = server
+        Task.detached { await server.stopTranscode(session: id) }
+    }
+}
+
 /// Openers that need no server.
 public enum AudioSources {
     /// A downloaded file: FLAC through our reader (exact seeks), anything else through

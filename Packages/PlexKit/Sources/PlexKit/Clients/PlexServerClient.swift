@@ -282,6 +282,19 @@ public struct PlexServerClient: Sendable {
         _ = try? await http.session.data(for: request)
     }
 
+    /// Ends a transcode session, so the server stops converting for it right away
+    /// instead of waiting for it to time out.
+    @discardableResult
+    public func stopTranscode(session: String) async -> Int? {
+        guard let url = try? url("/music/:/transcode/universal/stop", query: [
+            URLQueryItem(name: "session", value: session),
+            URLQueryItem(name: "X-Plex-Token", value: token),
+        ]) else { return nil }
+        let request = HTTPClient.request(url, headers: client.headers(token: token))
+        let response = try? await http.session.data(for: request).1
+        return (response as? HTTPURLResponse)?.statusCode
+    }
+
     /// The URL to play or download `track` at `quality`.
     public func streamURL(for track: PlexMetadata, quality: PlaybackQuality, protocol transcodeProtocol: TranscodeProtocol = .hls) -> URL? {
         guard let bitrate = quality.bitrate else { return directStreamURL(for: track) }

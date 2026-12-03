@@ -350,9 +350,7 @@ struct NowPlayingView: View {
             .accessibilityLabel(Text("Previous"))
 
             Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 54))
-                    .contentTransition(.symbolEffect(.replace.downUp))
+                PlayPauseGlyph(size: 54)
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .contentShape(.rect)
             }

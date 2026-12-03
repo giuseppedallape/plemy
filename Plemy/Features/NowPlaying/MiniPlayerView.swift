@@ -48,9 +48,7 @@ struct MiniPlayerView: View {
             Button {
                 player.togglePlayPause()
             } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .contentTransition(.symbolEffect(.replace))
-                    .font(.title3)
+                PlayPauseGlyph(size: 20)
                     .frame(width: 32, height: 32)
             }
             .disabled(player.current == nil)

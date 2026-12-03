@@ -44,7 +44,7 @@ public final class AudioEnginePlayer {
     public private(set) var isBuffering = false {
         didSet { if isBuffering != oldValue { onBuffering?(isBuffering) } }
     }
-    public var currentItemID: UUID? { segment(at: playedSample)?.itemID ?? feeding?.id }
+    public var currentItemID: UUID? { segment(at: playedSample)?.itemID ?? lineup.first?.item.id }
 
     /// Seconds into the current track.
     public var currentTime: TimeInterval {
@@ -56,10 +56,16 @@ public final class AudioEnginePlayer {
     private let node = AVAudioPlayerNode()
     private var connectedFormat: AVAudioFormat?
 
-    /// Track whose buffers are being scheduled now, and the one queued after it.
-    private var feeding: BufferedTrack?
-    private var upcoming: BufferedTrack?
-    private var upcomingItem: Item?
+    /// The current track and the one after it, in play order. A track is opened (and
+    /// starts decoding) when it's first needed.
+    private struct Entry {
+        let item: Item
+        var track: BufferedTrack?
+    }
+    private var lineup: [Entry] = []
+    /// Which entry of `lineup` is being scheduled on the node: 0, or 1 once the current
+    /// track is all scheduled and the next one follows it.
+    private var feedIndex = 0
 
     private struct Segment {
         var nodeSample: Int64
@@ -108,26 +114,25 @@ public final class AudioEnginePlayer {
     public func load(_ item: Item, at time: TimeInterval = 0, next: Item? = nil) {
         reset()
         heldTime = time
-        let track = BufferedTrack(id: item.id, open: item.open)
-        feeding = track
         lastReportedItem = item.id
-        upcomingItem = next
-        Task { await track.start(at: time) }
-        segments = []
-        startProducer(firstTrack: track, at: time)
+        lineup = [Entry(item: item, track: open(item, at: time))]
+        if let next { lineup.append(Entry(item: next)) }
+        startProducer(at: time)
     }
 
     /// Changes what plays after the current track, keeping the current one going.
     public func setNext(_ item: Item?) {
-        guard item?.id != upcomingItem?.id else { return }
-        let alreadyScheduled = segments.contains { $0.itemID == upcomingItem?.id && $0.itemID != currentItemID }
-            || (feeding.map { $0.id == upcomingItem?.id && $0.id != currentItemID } ?? false)
-        upcomingItem = item
-        if let upcoming { Task { await upcoming.cancel() } }
-        upcoming = nil
-        if alreadyScheduled, let current = currentItemID {
+        guard item?.id != (lineup.count > 1 ? lineup[1].item.id : nil) else { return }
+        guard !lineup.isEmpty else { return }
+        let alreadyFed = feedIndex > 0
+        if lineup.count > 1 {
+            Self.close(lineup.removeLast().track)
+        }
+        if let item { lineup.append(Entry(item: item)) }
+        if alreadyFed {
             // The old next track is already on the node: replay the current one from here.
-            restartCurrent(id: current, at: currentTime)
+            feedIndex = 0
+            restartCurrent(at: currentTime)
         }
     }
 
@@ -148,8 +153,7 @@ public final class AudioEnginePlayer {
 
     /// Jumps within the current track, to the exact sample.
     public func seek(to time: TimeInterval) {
-        guard let id = currentItemID else { return }
-        restartCurrent(id: id, at: time)
+        restartCurrent(at: time)
     }
 
     public func stop() {
@@ -160,39 +164,34 @@ public final class AudioEnginePlayer {
 
     // MARK: Producer
 
-    private func restartCurrent(id: UUID, at time: TimeInterval) {
-        // Reuse the decoder already open for this track.
-        let track: BufferedTrack
-        if let feeding, feeding.id == id {
-            track = feeding
-        } else if let upcoming, upcoming.id == id {
-            track = upcoming
-            self.upcoming = nil
-        } else {
-            return
+    /// Replays the current track from `time`, reusing its open decoder.
+    private func restartCurrent(at time: TimeInterval) {
+        guard !lineup.isEmpty else { return }
+        reset(keepingLineup: true)
+        // A next track already partly scheduled lost those buffers: reopen it from its start.
+        if feedIndex > 0, lineup.count > 1 {
+            Self.close(lineup[1].track)
+            lineup[1].track = nil
         }
-        let keepUpcoming = upcoming
-        let keepItem = upcomingItem
-        reset(keeping: [track, keepUpcoming].compactMap { $0 })
-        upcoming = keepUpcoming
-        upcomingItem = keepItem
-        feeding = track
+        feedIndex = 0
         heldTime = time
-        lastReportedItem = id
-        Task { await track.seek(to: time) }
-        startProducer(firstTrack: track, at: time)
+        lastReportedItem = lineup[0].item.id
+        if lineup[0].track == nil { lineup[0].track = open(lineup[0].item, at: time) }
+        // The producer seeks first: until then the track still holds what it decoded
+        // before (even "ended", near the end), and must not be read.
+        startProducer(at: time, seekFirst: true)
     }
 
-    private func reset(keeping kept: [BufferedTrack] = []) {
+    private func reset(keepingLineup: Bool = false) {
         generation += 1
         producer?.cancel()
         producer = nil
         node.stop()
-        for track in [feeding, upcoming] {
-            if let track, !kept.contains(where: { $0 === track }) { Task { await track.cancel() } }
+        if !keepingLineup {
+            for entry in lineup { Self.close(entry.track) }
+            lineup = []
+            feedIndex = 0
         }
-        feeding = nil
-        upcoming = nil
         segments = []
         scheduledEnd = 0
         lastPlayed = 0
@@ -201,23 +200,35 @@ public final class AudioEnginePlayer {
         isBuffering = false
     }
 
-    private func startProducer(firstTrack: BufferedTrack, at time: TimeInterval) {
+    private func open(_ item: Item, at time: TimeInterval = 0) -> BufferedTrack {
+        let track = BufferedTrack(id: item.id, open: item.open)
+        Task { await track.start(at: time) }
+        return track
+    }
+
+    private static func close(_ track: BufferedTrack?) {
+        guard let track else { return }
+        Task { await track.cancel() }
+    }
+
+    private func startProducer(at time: TimeInterval, seekFirst: Bool = false) {
         let generation = generation
         isBuffering = true
         segments = []
         var segmentStarted = false
         var itemTime = time
         producer = Task { [weak self] in
-            var track = firstTrack
+            if seekFirst, let first = self?.lineup.first?.track { await first.seek(to: time) }
             while !Task.isCancelled {
-                guard let self, self.generation == generation else { return }
+                guard let self, self.generation == generation,
+                      self.feedIndex < self.lineup.count, let track = self.lineup[self.feedIndex].track else { return }
                 let rate = self.connectedFormat?.sampleRate ?? 44100
                 let ahead = Double(self.scheduledEnd - self.playedSample) / rate
 
                 if ahead > self.scheduleAhead {
                     // Warm up the next track once this one is decoded to its end.
-                    if self.upcoming == nil, let item = self.upcomingItem, await track.isFullyDecoded {
-                        self.prepareUpcoming(item)
+                    if self.feedIndex == 0, self.lineup.count > 1, self.lineup[1].track == nil, await track.isFullyDecoded {
+                        self.openNext()
                     }
                     try? await Task.sleep(for: .milliseconds(100))
                     continue
@@ -255,8 +266,7 @@ public final class AudioEnginePlayer {
                     try? await Task.sleep(for: .milliseconds(30))
 
                 case .ended:
-                    if self.upcoming == nil, let item = self.upcomingItem { self.prepareUpcoming(item) }
-                    guard let next = self.upcoming else {
+                    guard self.feedIndex + 1 < self.lineup.count else {
                         self.allScheduled = true
                         if self.isBuffering {
                             self.isBuffering = false
@@ -264,16 +274,14 @@ public final class AudioEnginePlayer {
                         }
                         return
                     }
-                    // Hand over: the next track becomes the one being fed.
-                    self.upcoming = nil
-                    self.upcomingItem = nil
-                    self.feeding = next
-                    track = next
+                    // Hand over: the next track follows on the node, sample for sample.
+                    if self.lineup[1].track == nil { self.openNext() }
+                    self.feedIndex += 1
                     segmentStarted = false
                     itemTime = 0
 
                 case .failed(let error):
-                    if self.segments.isEmpty || track.id == self.segment(at: self.playedSample)?.itemID {
+                    if self.feedIndex == 0 {
                         self.isBuffering = false
                         self.onFailure?(track.id, error)
                     } else {
@@ -288,10 +296,9 @@ public final class AudioEnginePlayer {
         }
     }
 
-    private func prepareUpcoming(_ item: Item) {
-        let track = BufferedTrack(id: item.id, open: item.open)
-        upcoming = track
-        Task { await track.start() }
+    private func openNext() {
+        guard lineup.count > 1, lineup[1].track == nil else { return }
+        lineup[1].track = open(lineup[1].item)
     }
 
     /// Waits until everything scheduled has played.
@@ -361,8 +368,13 @@ public final class AudioEnginePlayer {
         guard isPlaying else { return }
         if let id = segment(at: playedSample)?.itemID, id != lastReportedItem {
             lastReportedItem = id
-            // Earlier tracks are done: forget their segments.
+            // Earlier tracks are done: forget their segments and close them.
             if let index = segments.firstIndex(where: { $0.itemID == id }) { segments.removeFirst(index) }
+            if let index = lineup.firstIndex(where: { $0.item.id == id }), index > 0 {
+                for entry in lineup[..<index] { Self.close(entry.track) }
+                lineup.removeFirst(index)
+                feedIndex = max(0, feedIndex - index)
+            }
             onAdvance?(id)
         }
         if allScheduled, scheduledEnd > 0, playedSample >= scheduledEnd {
@@ -405,10 +417,10 @@ public final class AudioEnginePlayer {
 
     /// Route or hardware change: the engine stopped and dropped its buffers.
     private func engineConfigurationChanged() {
-        guard let id = currentItemID else { return }
+        guard currentItemID != nil else { return }
         let time = currentTime
         connectedFormat = nil
-        restartCurrent(id: id, at: time)
+        restartCurrent(at: time)
         if isPlaying { startEngine() }
     }
 }

@@ -85,4 +85,32 @@ import Testing
         #expect(after[0] == expected)
         #expect(abs(player.currentTime - 7.75) < 0.05)
     }
+
+    /// A seek right after the track was decoded to its end must not hand over to the
+    /// next track, nor play a moment of audio from before the seek.
+    @Test func seekAfterDecodingToTheEndStaysOnTheTrack() async throws {
+        let a = try file(1), b = try file(2)
+        let ref = try FLACTests.reference(a)
+        let player = makePlayer()
+        var advanced: [UUID] = []
+        player.onAdvance = { advanced.append($0) }
+        player.load(item(a), next: item(b))
+        player.play()
+        var output: [[Float]] = [[], []]
+        try await render(player, seconds: 0.2, into: &output)
+
+        // Near the end: the rest decodes completely.
+        player.seek(to: 11)
+        try await render(player, seconds: 0.3, into: &output)
+        try await Task.sleep(for: .milliseconds(200))
+
+        player.seek(to: 3)
+        var after: [[Float]] = [[], []]
+        try await render(player, seconds: 0.5, into: &after)
+        let start = Int(3 * rate)
+        let expected = Array(UnsafeBufferPointer(start: ref.floatChannelData![0] + start, count: after[0].count))
+        #expect(after[0] == expected)
+        #expect(advanced.isEmpty)
+        #expect(abs(player.currentTime - 3.5) < 0.05)
+    }
 }
