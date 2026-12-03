@@ -118,16 +118,20 @@ struct OutputRoute {
         guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else {
             return OutputRoute(name: "—", kind: "", symbol: "speaker.slash", isLossy: false)
         }
+        // A USB device can report itself as plain headphones (AirPods Max on the cable
+        // do): its USB audio engine gives it away.
+        let isUSB = port.portType == .usbAudio || port.uid.hasPrefix("AppleUSBAudioEngine")
+        if isUSB {
+            return OutputRoute(name: port.portName, kind: "USB", symbol: "cable.connector", isLossy: false,
+                               note: "USB audio: the hardware follows the song's sample rate when it supports it.")
+        }
         switch port.portType {
         case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP:
             return OutputRoute(name: port.portName, kind: "Bluetooth", symbol: "headphones", isLossy: true,
-                               note: "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable (USB-C on AirPods Max).")
+                               note: "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable: on AirPods Max with USB-C, plug in the cable and choose \u{201C}USB audio\u{201D} among the outputs, or turn Bluetooth off.")
         case .airPlay:
             return OutputRoute(name: port.portName, kind: "AirPlay", symbol: "airplayaudio", isLossy: false,
                                note: "AirPlay carries lossless audio, at the resolution the AirPlay protocol uses rather than the file's.")
-        case .usbAudio:
-            return OutputRoute(name: port.portName, kind: "USB", symbol: "cable.connector", isLossy: false,
-                               note: "USB audio: the hardware follows the song's sample rate when it supports it.")
         case .headphones, .lineOut:
             return OutputRoute(name: port.portName, kind: "Wired", symbol: "headphones", isLossy: false)
         case .HDMI:

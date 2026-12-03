@@ -388,12 +388,12 @@
         }
       }
     },
-    "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable (USB-C on AirPods Max)." : {
+    "Bluetooth sends compressed audio (AAC), whatever the source. For lossless, connect by cable: on AirPods Max with USB-C, plug in the cable and choose “USB audio” among the outputs, or turn Bluetooth off." : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il Bluetooth trasmette audio compresso (AAC), qualunque sia la sorgente. Per il lossless collega via cavo (USB-C sulle AirPods Max)."
+            "value" : "Il Bluetooth trasmette audio compresso (AAC), qualunque sia la sorgente. Per il lossless serve il cavo: con le AirPods Max USB-C collegalo e scegli “audio USB” tra le uscite, oppure spegni il Bluetooth."
           }
         }
       }
